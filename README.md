@@ -1,35 +1,135 @@
-# Peek-a-Boo
-An Automated LLVM-Based Framework for De-Obfuscation of Obfuscated PE Binaries
+# PEEK-A-BOO
 
-Next.js app for our FYP Project
+Automated LLVM-based framework for de-obfuscation of obfuscated PE binaries.
 
-## Setup
+This repository currently contains the **web application layer** for the Final Year Project: a Next.js 16 portal with custom authentication and a protected dashboard UI for binary upload workflows.
 
-1. Install dependencies:
+## Project Snapshot
+
+- Framework: Next.js (App Router), React 19
+- Styling: Tailwind CSS v4
+- Auth: Custom JWT + HTTP-only cookie
+- User storage: Local JSON file (`my-app/data/users.json`)
+- Runtime for auth routes: Node.js
+
+## Repository Structure
+
+```text
+Final Year Project/
+|-- README.md
+`-- my-app/
+    |-- app/
+    |   |-- api/auth/
+    |   |   |-- login/route.js
+    |   |   |-- logout/route.js
+    |   |   |-- me/route.js
+    |   |   `-- register/route.js
+    |   |-- dashboard/
+    |   |-- login/
+    |   `-- register/
+    |-- lib/
+    |   |-- auth.js
+    |   `-- user-store.js
+    |-- package.json
+    `-- data/ (auto-created at runtime)
+```
+
+## Features Implemented
+
+- User registration with server-side validation
+- User login with credential verification
+- Password hashing using PBKDF2 (`sha256`, 210000 iterations)
+- Signed JWT session token stored in HTTP-only cookie (`auth_token`)
+- Protected dashboard route with server-side guard
+- Session introspection endpoint (`/api/auth/me`)
+- Logout endpoint that clears auth cookie
+- Dashboard UI with `.exe` file picker (upload/analyzer backend not yet connected)
+
+## Authentication Design
+
+Auth is implemented without third-party auth libraries.
+
+- Token: HMAC-signed JWT (`HS256`), 7-day TTL
+- Cookie flags:
+  - `httpOnly: true`
+  - `sameSite: strict`
+  - `path: /`
+  - `secure: true` only in production
+- Route protection:
+  - `/` redirects to `/dashboard` for authenticated users, otherwise `/login`
+  - `/dashboard` guarded in `app/dashboard/layout.js`
+
+## API Endpoints
+
+All auth endpoints are under `my-app/app/api/auth`.
+
+1. `POST /api/auth/register`
+- Creates a new user and sets auth cookie.
+- Validates required fields, password length (`>= 8`), and password confirmation.
+- Returns `201` with user data or error statuses (`400`, `409`).
+
+2. `POST /api/auth/login`
+- Validates credentials and sets auth cookie.
+- Returns user object on success.
+- Returns `400` for missing fields, `401` for invalid credentials.
+
+3. `GET /api/auth/me`
+- Reads and verifies session cookie.
+- Returns authenticated user payload.
+- Returns `401` when token is missing/invalid.
+
+4. `POST /api/auth/logout`
+- Clears auth cookie.
+- Returns `{ success: true }`.
+
+## Local Setup
+
+From the repository root:
 
 ```bash
+cd my-app
 npm install
 ```
 
-2. Create `.env.local` using `.env.example`:
+Create `my-app/.env.local`:
 
 ```bash
 JWT_SECRET=replace-with-a-long-random-secret
 ```
 
-3. Run dev server:
+Run development server:
 
 ```bash
 npm run dev
 ```
 
-## Auth Flow
+Open `http://localhost:3000`.
 
-- `POST /api/auth/register`: creates user and sets auth cookie.
-- `POST /api/auth/login`: validates credentials and sets auth cookie.
-- `POST /api/auth/logout`: clears auth cookie.
-- `GET /api/auth/me`: returns current authenticated user.
+## Available Scripts
 
-## Storage
+Run these inside `my-app`:
 
-User accounts are stored in `data/users.json` (local file-based store for development).
+- `npm run dev` - start development server
+- `npm run build` - create production build
+- `npm run start` - start production server
+- `npm run lint` - run ESLint
+
+## Current Scope and Gaps
+
+Implemented now:
+
+- Authentication and protected UI shell
+- File selection UX for PE binaries (`.exe`)
+
+Not implemented yet:
+
+- Actual file upload processing pipeline
+- LLVM-based de-obfuscation backend integration
+- Malware/sandbox analysis services
+- Database-backed user store (currently JSON file)
+
+## Security Notes
+
+- The default fallback secret in code is for development only. Always set `JWT_SECRET` in `.env.local` or production environment variables.
+- Local JSON user storage is acceptable for prototype/demo usage only.
+- For production, move to managed auth/session handling and persistent database storage.
