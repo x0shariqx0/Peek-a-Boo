@@ -1,6 +1,6 @@
 # PEEK-A-BOO
 
-Next.js app for your FYP with JWT-based authentication and protected dashboard access.
+Next.js app for our FYP Project
 
 ## Setup
 
