@@ -94,7 +94,7 @@ npm install
 Create `my-app/.env.local`:
 
 ```bash
-JWT_SECRET=replace-with-a-long-random-secret
+JWT_SECRET=JWT_SECRET=Ye_hai_mery_fyp_ki_key
 ```
 
 Run development server:
