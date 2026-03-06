@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/auth";
+import DashboardNav from "./_components/dashboard-nav";
 
 export default async function DashboardLayout({ children }) {
   const cookieStore = await cookies();
@@ -15,5 +16,14 @@ export default async function DashboardLayout({ children }) {
     redirect("/login");
   }
 
-  return children;
+  return (
+    <main className="min-h-screen bg-black text-white">
+      <div className="mx-auto flex min-h-screen max-w-7xl">
+        <DashboardNav fullName={payload.fullName || ""} />
+        <section className="flex-1 border-l border-red-600/30 bg-gradient-to-b from-zinc-950 to-black">
+          {children}
+        </section>
+      </div>
+    </main>
+  );
 }

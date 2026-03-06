@@ -25,6 +25,14 @@ Final Year Project/
     |   |   |-- me/route.js
     |   |   `-- register/route.js
     |   |-- dashboard/
+    |   |   |-- _components/dashboard-nav.js
+    |   |   |-- help/page.js
+    |   |   |-- jobs/page.js
+    |   |   |-- jobs/[id]/page.js
+    |   |   |-- new-analysis/page.js
+    |   |   |-- settings/page.js
+    |   |   |-- layout.js
+    |   |   `-- page.js
     |   |-- login/
     |   `-- register/
     |-- lib/
@@ -43,7 +51,9 @@ Final Year Project/
 - Protected dashboard route with server-side guard
 - Session introspection endpoint (`/api/auth/me`)
 - Logout endpoint that clears auth cookie
-- Dashboard UI with `.exe` file picker (upload/analyzer backend not yet connected)
+- Dashboard navigation shell with multi-page workflow
+- New dashboard routes: Overview, New Analysis, My Jobs, Job Details, Settings, Help
+- `.exe` upload UX page (upload/analyzer backend not yet connected)
 
 ## Authentication Design
 
