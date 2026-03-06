@@ -10,7 +10,8 @@ This repository currently contains the **web application layer** for the Final Y
 - Styling: Tailwind CSS v4
 - Auth: Custom JWT + HTTP-only cookie
 - User storage: Local JSON file (`my-app/data/users.json`)
-- Runtime for auth routes: Node.js
+- Job storage: Local JSON file (`my-app/data/jobs.json`)
+- Runtime for auth/job routes: Node.js
 
 ## Repository Structure
 
@@ -24,6 +25,10 @@ Final Year Project/
     |   |   |-- logout/route.js
     |   |   |-- me/route.js
     |   |   `-- register/route.js
+    |   |-- api/jobs/
+    |   |   |-- route.js
+    |   |   |-- [id]/route.js
+    |   |   `-- [id]/download/route.js
     |   |-- dashboard/
     |   |   |-- _components/dashboard-nav.js
     |   |   |-- help/page.js
@@ -37,6 +42,8 @@ Final Year Project/
     |   `-- register/
     |-- lib/
     |   |-- auth.js
+    |   |-- job-store.js
+    |   |-- session.js
     |   `-- user-store.js
     |-- package.json
     `-- data/ (auto-created at runtime)
@@ -53,7 +60,9 @@ Final Year Project/
 - Logout endpoint that clears auth cookie
 - Dashboard navigation shell with multi-page workflow
 - New dashboard routes: Overview, New Analysis, My Jobs, Job Details, Settings, Help
-- `.exe` upload UX page (upload/analyzer backend not yet connected)
+- Binary upload submission (`POST /api/jobs`) with `.exe` and size validation
+- Job listing/details pages connected to live APIs with status polling
+- Download endpoint for completed artifacts (`GET /api/jobs/:id/download`)
 
 ## Authentication Design
 
@@ -71,7 +80,7 @@ Auth is implemented without third-party auth libraries.
 
 ## API Endpoints
 
-All auth endpoints are under `my-app/app/api/auth`.
+Auth endpoints are under `my-app/app/api/auth`, and job endpoints are under `my-app/app/api/jobs`.
 
 1. `POST /api/auth/register`
 - Creates a new user and sets auth cookie.
@@ -92,6 +101,18 @@ All auth endpoints are under `my-app/app/api/auth`.
 - Clears auth cookie.
 - Returns `{ success: true }`.
 
+5. `GET /api/jobs`
+- Returns current user's jobs.
+
+6. `POST /api/jobs`
+- Accepts multipart upload (`binary`) and creates a queued analysis job.
+
+7. `GET /api/jobs/:id`
+- Returns details for the current user's job.
+
+8. `GET /api/jobs/:id/download`
+- Downloads output binary when job is completed.
+
 ## Local Setup
 
 From the repository root:
@@ -104,7 +125,7 @@ npm install
 Create `my-app/.env.local`:
 
 ```bash
-JWT_SECRET=JWT_SECRET=Ye_hai_mery_fyp_ki_key
+JWT_SECRET=Ye_hai_mery_fyp_ki_key
 ```
 
 Run development server:
@@ -129,11 +150,12 @@ Run these inside `my-app`:
 Implemented now:
 
 - Authentication and protected UI shell
-- File selection UX for PE binaries (`.exe`)
+- Frontend workflow pages with real upload/list/detail integration
+- Prototype job pipeline with queued/processing/completed transitions
+- Downloadable stub output artifact generation for completed jobs
 
 Not implemented yet:
 
-- Actual file upload processing pipeline
 - LLVM-based de-obfuscation backend integration
 - Malware/sandbox analysis services
 - Database-backed user store (currently JSON file)

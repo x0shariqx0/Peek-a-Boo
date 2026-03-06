@@ -38,7 +38,9 @@ export default function DashboardNav({ fullName }) {
 
         <nav className="mt-10 space-y-2">
           {NAV_ITEMS.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive =
+              pathname === item.href ||
+              (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
             return (
               <Link
                 key={item.href}

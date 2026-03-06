@@ -1,6 +1,51 @@
 "use client";
 
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
 export default function NewAnalysisPage() {
+  const router = useRouter();
+  const [file, setFile] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleFileChange = (event) => {
+    const selectedFile = event.target.files?.[0];
+    setFile(selectedFile || null);
+    setError("");
+  };
+
+  const handleSubmit = async () => {
+    if (!file) {
+      setError("Please select a binary file.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError("");
+
+    try {
+      const formData = new FormData();
+      formData.append("binary", file);
+
+      const response = await fetch("/api/jobs", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data?.message || "Failed to submit job.");
+      }
+
+      router.push(`/dashboard/jobs/${data.job.id}`);
+    } catch (err) {
+      setError(err.message || "Failed to submit job.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <div className="px-8 py-10">
       <div className="mb-8">
@@ -24,14 +69,26 @@ export default function NewAnalysisPage() {
             Click to upload or drag and drop
           </span>
           <span className="mt-2 text-xs text-gray-500">
-            Backend upload endpoint can be connected here next.
+            {file ? `Selected: ${file.name}` : "No file selected yet."}
           </span>
-          <input id="file-upload" type="file" accept=".exe" className="hidden" />
+          <input
+            id="file-upload"
+            type="file"
+            accept=".exe"
+            className="hidden"
+            onChange={handleFileChange}
+          />
         </label>
 
+        {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
+
         <div className="mt-6 flex justify-end">
-          <button className="rounded bg-red-600 px-6 py-2 font-medium hover:bg-red-700">
-            Analyze Binary
+          <button
+            onClick={handleSubmit}
+            disabled={isSubmitting}
+            className="rounded bg-red-600 px-6 py-2 font-medium hover:bg-red-700 disabled:opacity-60"
+          >
+            {isSubmitting ? "Submitting..." : "Analyze Binary"}
           </button>
         </div>
       </div>
