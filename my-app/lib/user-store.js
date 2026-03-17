@@ -36,6 +36,11 @@ export async function findUserByEmail(email) {
   return users.find((u) => u.email === normalizedEmail) || null;
 }
 
+export async function findUserById(userId) {
+  const users = await readUsers();
+  return users.find((u) => u.id === userId) || null;
+}
+
 export async function createUser({ fullName, email, passwordHash }) {
   const users = await readUsers();
   const normalizedEmail = email.trim().toLowerCase();
@@ -56,4 +61,50 @@ export async function createUser({ fullName, email, passwordHash }) {
   users.push(newUser);
   await writeUsers(users);
   return newUser;
+}
+
+export async function updateUserProfile(userId, { fullName, email }) {
+  const users = await readUsers();
+  const userIndex = users.findIndex((u) => u.id === userId);
+
+  if (userIndex === -1) {
+    return { user: null, error: "not_found" };
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const conflictingUser = users.find(
+    (u) => u.email === normalizedEmail && u.id !== userId
+  );
+
+  if (conflictingUser) {
+    return { user: null, error: "email_taken" };
+  }
+
+  const updatedUser = {
+    ...users[userIndex],
+    fullName: fullName.trim(),
+    email: normalizedEmail,
+  };
+
+  users[userIndex] = updatedUser;
+  await writeUsers(users);
+  return { user: updatedUser, error: null };
+}
+
+export async function updateUserPassword(userId, passwordHash) {
+  const users = await readUsers();
+  const userIndex = users.findIndex((u) => u.id === userId);
+
+  if (userIndex === -1) {
+    return null;
+  }
+
+  const updatedUser = {
+    ...users[userIndex],
+    passwordHash,
+  };
+
+  users[userIndex] = updatedUser;
+  await writeUsers(users);
+  return updatedUser;
 }

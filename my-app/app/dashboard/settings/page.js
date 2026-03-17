@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function SettingsPage() {
   return (
     <div className="px-8 py-10">
@@ -14,9 +16,12 @@ export default function SettingsPage() {
           <p className="mt-2 text-sm text-gray-400">
             Update display name and contact information.
           </p>
-          <button className="mt-4 rounded border border-red-600 px-4 py-2 text-sm hover:bg-red-600/10">
+          <Link
+            href="/dashboard/settings/profile"
+            className="mt-4 inline-flex rounded border border-red-600 px-4 py-2 text-sm hover:bg-red-600/10"
+          >
             Edit Profile
-          </button>
+          </Link>
         </div>
 
         <div className="rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-6">
@@ -24,9 +29,12 @@ export default function SettingsPage() {
           <p className="mt-2 text-sm text-gray-400">
             Rotate password and review active sessions.
           </p>
-          <button className="mt-4 rounded border border-red-600 px-4 py-2 text-sm hover:bg-red-600/10">
+          <Link
+            href="/dashboard/settings/password"
+            className="mt-4 inline-flex rounded border border-red-600 px-4 py-2 text-sm hover:bg-red-600/10"
+          >
             Change Password
-          </button>
+          </Link>
         </div>
       </div>
     </div>
