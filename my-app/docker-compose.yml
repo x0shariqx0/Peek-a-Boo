@@ -1,0 +1,10 @@
+services:
+  web:
+    build: .
+    image: peek-a-boo
+    container_name: peek-a-boo
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./uploads:/app/uploads
+      - ./outputs:/app/outputs
