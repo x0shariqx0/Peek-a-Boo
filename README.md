@@ -145,6 +145,15 @@ Run these inside `my-app`:
 - `npm run start` - start production server
 - `npm run lint` - run ESLint
 
+## Deployment (Docker)
+
+From the repository root:
+
+```bash
+cd my-app
+docker compose up --build
+```
+
 ## Current Scope and Gaps
 
 Implemented now:
