@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { AUTH_COOKIE_NAME, hashPassword, verifyJwt, verifyPassword } from "@/lib/auth";
-import { findUserById, updateUserPassword } from "@/lib/user-store";
+import { AUTH_COOKIE_NAME, hashPassword, verifyJwt, verifyPassword } from "@/lib/auth/index";
+import { findUserById, updateUserPassword } from "@/lib/users/store";
 
 export const runtime = "nodejs";
 
@@ -76,3 +76,4 @@ export async function PATCH(request) {
     );
   }
 }
+

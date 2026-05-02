@@ -1,8 +1,20 @@
 import crypto from "crypto";
 
 const JWT_ALG = "HS256";
-const JWT_SECRET = process.env.JWT_SECRET || "dev-only-change-this-secret";
+const JWT_SECRET =
+  process.env.JWT_SECRET?.trim() ||
+  (process.env.NODE_ENV === "production" ? "" : "dev-only-change-this-secret");
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+
+function requireJwtSecret() {
+  if (!JWT_SECRET) {
+    throw new Error(
+      "JWT_SECRET must be configured in production. Set it in environment variables."
+    );
+  }
+
+  return JWT_SECRET;
+}
 
 function base64UrlEncode(input) {
   return Buffer.from(input)
@@ -19,7 +31,8 @@ function base64UrlDecode(input) {
 }
 
 function signHmac(value) {
-  return crypto.createHmac("sha256", JWT_SECRET).update(value).digest();
+  const secret = requireJwtSecret();
+  return crypto.createHmac("sha256", secret).update(value).digest();
 }
 
 export function hashPassword(password) {
@@ -121,3 +134,4 @@ export function getAuthCookieOptions(maxAgeSeconds = TOKEN_TTL_SECONDS) {
     maxAge: maxAgeSeconds,
   };
 }
+

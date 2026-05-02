@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/auth";
+import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/auth/index";
 
 export async function getSessionUser() {
   const cookieStore = await cookies();
@@ -18,5 +18,7 @@ export async function getSessionUser() {
     id: payload.sub,
     email: payload.email || "",
     fullName: payload.fullName || "",
+    role: payload.role === "admin" ? "admin" : "user",
   };
 }
+

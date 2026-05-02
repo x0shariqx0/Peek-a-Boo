@@ -5,8 +5,8 @@ import {
   getAuthCookieOptions,
   signJwt,
   verifyJwt,
-} from "@/lib/auth";
-import { findUserById, updateUserProfile } from "@/lib/user-store";
+} from "@/lib/auth/index";
+import { findUserById, updateUserProfile } from "@/lib/users/store";
 
 export const runtime = "nodejs";
 
@@ -39,6 +39,7 @@ export async function GET() {
       id: user.id,
       fullName: user.fullName,
       email: user.email,
+      role: user.role,
     },
   });
 }
@@ -88,6 +89,7 @@ export async function PATCH(request) {
       sub: user.id,
       email: user.email,
       fullName: user.fullName,
+      role: user.role,
     });
 
     const response = NextResponse.json({
@@ -95,6 +97,7 @@ export async function PATCH(request) {
         id: user.id,
         fullName: user.fullName,
         email: user.email,
+        role: user.role,
       },
     });
 
@@ -107,3 +110,4 @@ export async function PATCH(request) {
     );
   }
 }
+

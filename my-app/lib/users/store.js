@@ -1,9 +1,17 @@
 import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
+import { hashPassword } from "@/lib/auth/index";
 
 const dataDir = path.join(process.cwd(), "data");
 const usersFile = path.join(dataDir, "users.json");
+
+const DEFAULT_ADMIN_ID = "00000000-0000-0000-0000-000000000001";
+const DEFAULT_ADMIN_EMAIL =
+  process.env.DEFAULT_ADMIN_EMAIL?.trim().toLowerCase() || "admin@peekaboo.local";
+const DEFAULT_ADMIN_FULL_NAME =
+  process.env.DEFAULT_ADMIN_FULL_NAME?.trim() || "System Administrator";
+const DEFAULT_ADMIN_PASSWORD = process.env.DEFAULT_ADMIN_PASSWORD || "";
 
 async function ensureUsersFile() {
   await fs.mkdir(dataDir, { recursive: true });
@@ -14,13 +22,81 @@ async function ensureUsersFile() {
   }
 }
 
+function normalizeUsers(users) {
+  let didChange = false;
+  const normalized = users.map((user) => {
+    if (!user || typeof user !== "object") {
+      didChange = true;
+      return null;
+    }
+
+    if (user.role !== "admin" && user.role !== "user") {
+      didChange = true;
+      return { ...user, role: "user" };
+    }
+
+    return user;
+  });
+
+  return { users: normalized.filter(Boolean), didChange };
+}
+
+function resolveDefaultAdminPassword() {
+  if (DEFAULT_ADMIN_PASSWORD) {
+    return DEFAULT_ADMIN_PASSWORD;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    return "";
+  }
+
+  return "Admin@123456";
+}
+
+async function ensureDefaultAdminUser(users) {
+  const adminPassword = resolveDefaultAdminPassword();
+  if (!adminPassword) {
+    return { users, didChange: false };
+  }
+
+  const existingAdmin = users.find((u) => u?.email === DEFAULT_ADMIN_EMAIL);
+  if (existingAdmin) {
+    if (existingAdmin.role !== "admin") {
+      const updatedUsers = users.map((u) =>
+        u.email === DEFAULT_ADMIN_EMAIL ? { ...u, role: "admin" } : u
+      );
+      return { users: updatedUsers, didChange: true };
+    }
+    return { users, didChange: false };
+  }
+
+  const newAdmin = {
+    id: DEFAULT_ADMIN_ID,
+    fullName: DEFAULT_ADMIN_FULL_NAME,
+    email: DEFAULT_ADMIN_EMAIL,
+    passwordHash: hashPassword(adminPassword),
+    role: "admin",
+    createdAt: new Date().toISOString(),
+  };
+
+  return { users: [...users, newAdmin], didChange: true };
+}
+
 export async function readUsers() {
   await ensureUsersFile();
   const raw = await fs.readFile(usersFile, "utf8");
 
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    const normalized = normalizeUsers(list);
+    const withAdmin = await ensureDefaultAdminUser(normalized.users);
+
+    if (normalized.didChange || withAdmin.didChange) {
+      await writeUsers(withAdmin.users);
+    }
+
+    return withAdmin.users;
   } catch {
     return [];
   }
@@ -55,6 +131,7 @@ export async function createUser({ fullName, email, passwordHash }) {
     fullName: fullName.trim(),
     email: normalizedEmail,
     passwordHash,
+    role: "user",
     createdAt: new Date().toISOString(),
   };
 
@@ -108,3 +185,4 @@ export async function updateUserPassword(userId, passwordHash) {
   await writeUsers(users);
   return updatedUser;
 }
+

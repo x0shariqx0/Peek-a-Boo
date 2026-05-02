@@ -33,6 +33,9 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 /data/users.json
+/data/jobs.json
+/uploads/
+/outputs/
 
 # vercel
 .vercel

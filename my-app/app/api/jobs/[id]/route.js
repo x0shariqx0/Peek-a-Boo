@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { findJobByIdForUser, toPublicJob } from "@/lib/job-store";
-import { getSessionUser } from "@/lib/session";
+import { findJobByIdForUser, toPublicJob } from "@/lib/jobs/store";
+import { getSessionUser } from "@/lib/session/index";
 
 export const runtime = "nodejs";
 

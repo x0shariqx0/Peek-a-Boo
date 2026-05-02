@@ -4,18 +4,30 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/dashboard/new-analysis", label: "New Analysis" },
-  { href: "/dashboard/jobs", label: "My Jobs" },
-  { href: "/dashboard/settings", label: "Settings" },
-  { href: "/dashboard/help", label: "Help" },
-];
+function buildNavItems(role) {
+  const baseItems = [
+    { href: "/dashboard", label: "Dashboard" },
+    { href: "/dashboard/new-analysis", label: "New Analysis" },
+    { href: "/dashboard/jobs", label: "My Jobs" },
+    { href: "/dashboard/artifacts", label: "Artifacts" },
+    { href: "/dashboard/reports", label: "Reports" },
+    { href: "/dashboard/settings", label: "Settings" },
+    { href: "/dashboard/help", label: "Help" },
+  ];
 
-export default function DashboardNav({ fullName }) {
+  if (role === "admin") {
+    baseItems.splice(6, 0, { href: "/dashboard/admin", label: "Admin Panel" });
+    baseItems.splice(7, 0, { href: "/dashboard/system", label: "System Health" });
+  }
+
+  return baseItems;
+}
+
+export default function DashboardNav({ fullName, role = "user" }) {
   const pathname = usePathname();
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const navItems = buildNavItems(role);
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -37,7 +49,7 @@ export default function DashboardNav({ fullName }) {
         </div>
 
         <nav className="mt-10 space-y-2">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const isActive =
               pathname === item.href ||
               (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
@@ -75,3 +87,4 @@ export default function DashboardNav({ fullName }) {
     </aside>
   );
 }
+

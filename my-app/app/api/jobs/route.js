@@ -5,8 +5,8 @@ import {
   listJobsByUser,
   saveInputFileForUser,
   toPublicJob,
-} from "@/lib/job-store";
-import { getSessionUser } from "@/lib/session";
+} from "@/lib/jobs/store";
+import { getSessionUser } from "@/lib/session/index";
 
 export const runtime = "nodejs";
 
@@ -74,3 +74,4 @@ export async function POST(request) {
     );
   }
 }
+

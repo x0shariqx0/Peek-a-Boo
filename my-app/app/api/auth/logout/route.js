@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AUTH_COOKIE_NAME, getAuthCookieOptions } from "@/lib/auth";
+import { AUTH_COOKIE_NAME, getAuthCookieOptions } from "@/lib/auth/index";
 
 export const runtime = "nodejs";
 
@@ -11,3 +11,4 @@ export async function POST() {
   });
   return response;
 }
+

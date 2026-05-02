@@ -44,7 +44,10 @@ async function ensureOutputArtifact(job) {
     return job;
   }
 
-  const inputAbsPath = path.join(process.cwd(), job.inputPath);
+  const inputAbsPath = path.join(
+    /* turbopackIgnore: true */ process.cwd(),
+    job.inputPath
+  );
   const userOutputDir = path.join(outputsDir, job.userId);
   await fs.mkdir(userOutputDir, { recursive: true });
 
@@ -141,6 +144,12 @@ export async function listJobsByUser(userId) {
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
+export async function listAllJobs() {
+  const jobs = await readJobs();
+  const advanced = await advanceJobStates(jobs);
+  return advanced.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
 export async function findJobByIdForUser(jobId, userId) {
   const jobs = await readJobs();
   const advanced = await advanceJobStates(jobs);
@@ -175,5 +184,6 @@ export function outputAbsolutePath(job) {
   if (!job.outputPath) {
     return null;
   }
-  return path.join(process.cwd(), job.outputPath);
+  return path.join(/* turbopackIgnore: true */ process.cwd(), job.outputPath);
 }
+

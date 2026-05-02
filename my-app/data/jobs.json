@@ -11,5 +11,44 @@
     "error": null,
     "createdAt": "2026-03-06T05:36:50.754Z",
     "updatedAt": "2026-03-06T05:37:03.601Z"
+  },
+  {
+    "id": "50470765-e127-4c06-914d-a55b89e3516a",
+    "userId": "d9b31d3a-e0cd-4bd6-b097-8f9dfe92301b",
+    "originalFilename": "Update.exe",
+    "fileSizeBytes": 1516408,
+    "inputPath": "uploads\\d9b31d3a-e0cd-4bd6-b097-8f9dfe92301b\\50470765-e127-4c06-914d-a55b89e3516a-Update.exe",
+    "outputPath": "outputs\\d9b31d3a-e0cd-4bd6-b097-8f9dfe92301b\\50470765-e127-4c06-914d-a55b89e3516a-Update-deobfuscated.exe",
+    "outputFilename": "Update-deobfuscated.exe",
+    "status": "completed",
+    "error": null,
+    "createdAt": "2026-03-31T04:35:06.741Z",
+    "updatedAt": "2026-03-31T04:35:19.714Z"
+  },
+  {
+    "id": "85ed4ea2-919e-4d6c-9be2-7c303f346c22",
+    "userId": "d9b31d3a-e0cd-4bd6-b097-8f9dfe92301b",
+    "originalFilename": "Update.exe",
+    "fileSizeBytes": 1516408,
+    "inputPath": "uploads\\d9b31d3a-e0cd-4bd6-b097-8f9dfe92301b\\85ed4ea2-919e-4d6c-9be2-7c303f346c22-Update.exe",
+    "outputPath": "outputs\\d9b31d3a-e0cd-4bd6-b097-8f9dfe92301b\\85ed4ea2-919e-4d6c-9be2-7c303f346c22-Update-deobfuscated.exe",
+    "outputFilename": "Update-deobfuscated.exe",
+    "status": "completed",
+    "error": null,
+    "createdAt": "2026-03-31T04:37:00.905Z",
+    "updatedAt": "2026-03-31T04:37:13.117Z"
+  },
+  {
+    "id": "e4e8e42e-21ca-4da2-a31c-fd2c7670542f",
+    "userId": "bf5b0fc6-2470-4a2c-b069-1f84ef4f6b63",
+    "originalFilename": "Uninstall Obsidian.exe",
+    "fileSizeBytes": 224544,
+    "inputPath": "uploads\\bf5b0fc6-2470-4a2c-b069-1f84ef4f6b63\\e4e8e42e-21ca-4da2-a31c-fd2c7670542f-Uninstall_Obsidian.exe",
+    "outputPath": "outputs\\bf5b0fc6-2470-4a2c-b069-1f84ef4f6b63\\e4e8e42e-21ca-4da2-a31c-fd2c7670542f-Uninstall Obsidian-deobfuscated.exe",
+    "outputFilename": "Uninstall Obsidian-deobfuscated.exe",
+    "status": "completed",
+    "error": null,
+    "createdAt": "2026-05-01T13:25:35.796Z",
+    "updatedAt": "2026-05-01T13:25:48.814Z"
   }
 ]

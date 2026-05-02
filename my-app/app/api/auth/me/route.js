@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/auth";
+import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/auth/index";
 
 export const runtime = "nodejs";
 
@@ -22,6 +22,8 @@ export async function GET() {
       id: payload.sub,
       email: payload.email,
       fullName: payload.fullName,
+      role: payload.role === "admin" ? "admin" : "user",
     },
   });
 }
+

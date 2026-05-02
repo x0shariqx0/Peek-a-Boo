@@ -4,14 +4,39 @@ import {
   getAuthCookieOptions,
   signJwt,
   verifyPassword,
-} from "@/lib/auth";
-import { findUserByEmail } from "@/lib/user-store";
+} from "@/lib/auth/index";
+import { enforceRateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
+import { findUserByEmail } from "@/lib/users/store";
 
 export const runtime = "nodejs";
 
 export async function POST(request) {
+  const rateLimit = enforceRateLimit(request, "auth:login", {
+    maxAttempts: 10,
+    windowMs: 10 * 60 * 1000,
+  });
+
+  if (rateLimit.limited) {
+    return NextResponse.json(
+      {
+        message:
+          "Too many login attempts from this network. Please try again later.",
+      },
+      { status: 429, headers: rateLimitHeaders(rateLimit) }
+    );
+  }
+
+  let body;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { message: "Invalid request payload." },
+      { status: 400 }
+    );
+  }
+
+  try {
     const email = body?.email?.trim() || "";
     const password = body?.password || "";
 
@@ -34,6 +59,7 @@ export async function POST(request) {
       sub: user.id,
       email: user.email,
       fullName: user.fullName,
+      role: user.role,
     });
 
     const response = NextResponse.json({
@@ -41,6 +67,7 @@ export async function POST(request) {
         id: user.id,
         fullName: user.fullName,
         email: user.email,
+        role: user.role,
       },
     });
 
@@ -48,8 +75,9 @@ export async function POST(request) {
     return response;
   } catch {
     return NextResponse.json(
-      { message: "Invalid request payload." },
-      { status: 400 }
+      { message: "Failed to complete login." },
+      { status: 500 }
     );
   }
 }
+

@@ -1,7 +1,7 @@
 import { promises as fs } from "fs";
 import { NextResponse } from "next/server";
-import { findJobByIdForUser, outputAbsolutePath } from "@/lib/job-store";
-import { getSessionUser } from "@/lib/session";
+import { findJobByIdForUser, outputAbsolutePath } from "@/lib/jobs/store";
+import { getSessionUser } from "@/lib/session/index";
 
 export const runtime = "nodejs";
 
