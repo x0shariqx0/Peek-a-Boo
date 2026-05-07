@@ -56,20 +56,21 @@ export async function POST(request) {
 
     const jobId = crypto.randomUUID();
     const buffer = Buffer.from(await file.arrayBuffer());
-    const inputPath = await saveInputFileForUser(user.id, jobId, fileName, buffer);
+    const inputFileId = await saveInputFileForUser(user.id, jobId, fileName, buffer);
 
     const job = await createJob({
       id: jobId,
       userId: user.id,
       originalFilename: fileName,
       fileSizeBytes: file.size,
-      inputPath,
+      inputFileId,
     });
 
     return NextResponse.json({ job: toPublicJob(job) }, { status: 201 });
-  } catch {
+  } catch (error) {
+    console.error('Failed to create analysis job:', error);
     return NextResponse.json(
-      { message: "Failed to create analysis job." },
+      { message: "Failed to create analysis job.", error: error.message },
       { status: 500 }
     );
   }

@@ -1,6 +1,5 @@
-import { promises as fs } from "fs";
-import { NextResponse } from "next/server";
-import { findJobByIdForUser, outputAbsolutePath } from "@/lib/jobs/store";
+import { getGridFSBucket } from "@/lib/database/mongodb";
+import { findJobByIdForUser } from "@/lib/jobs/store";
 import { getSessionUser } from "@/lib/session/index";
 
 export const runtime = "nodejs";
@@ -18,7 +17,7 @@ export async function GET(_request, { params }) {
     return NextResponse.json({ message: "Job not found." }, { status: 404 });
   }
 
-  if (job.status !== "completed" || !job.outputPath) {
+  if (job.status !== "completed" || !job.outputFileId) {
     return NextResponse.json(
       { message: "Output artifact is not ready yet." },
       { status: 409 }
@@ -26,8 +25,15 @@ export async function GET(_request, { params }) {
   }
 
   try {
-    const absPath = outputAbsolutePath(job);
-    const data = await fs.readFile(absPath);
+    const bucket = await getGridFSBucket();
+    const downloadStream = bucket.openDownloadStream(job.outputFileId);
+    
+    const chunks = [];
+    for await (const chunk of downloadStream) {
+      chunks.push(chunk);
+    }
+    
+    const data = Buffer.concat(chunks);
 
     return new NextResponse(data, {
       status: 200,

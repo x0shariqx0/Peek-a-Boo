@@ -1,36 +1,42 @@
 import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
+import { getCollection, getGridFSBucket } from "@/lib/database/mongodb";
 
-const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(process.cwd(), "uploads");
 const outputsDir = path.join(process.cwd(), "outputs");
-const jobsFile = path.join(dataDir, "jobs.json");
 
-async function ensurePaths() {
-  await fs.mkdir(dataDir, { recursive: true });
+function shouldSimulateJobs() {
+  return process.env.JOB_SIMULATION_ENABLED !== "false";
+}
+
+async function ensureArtifactPaths() {
   await fs.mkdir(uploadsDir, { recursive: true });
   await fs.mkdir(outputsDir, { recursive: true });
-  try {
-    await fs.access(jobsFile);
-  } catch {
-    await fs.writeFile(jobsFile, "[]", "utf8");
-  }
 }
 
-async function readJobs() {
-  await ensurePaths();
-  const raw = await fs.readFile(jobsFile, "utf8");
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+async function jobsCollection() {
+  return getCollection("jobs");
 }
 
-async function writeJobs(jobs) {
-  await fs.writeFile(jobsFile, JSON.stringify(jobs, null, 2), "utf8");
+function toAppJob(job) {
+  if (!job) {
+    return null;
+  }
+
+  return {
+    id: job.id,
+    userId: job.userId,
+    originalFilename: job.originalFilename,
+    fileSizeBytes: job.fileSizeBytes,
+    inputFileId: job.inputFileId,
+    outputFileId: job.outputFileId || null,
+    outputFilename: job.outputFilename || null,
+    status: job.status || "queued",
+    error: job.error || null,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+  };
 }
 
 function outputNameFromInput(inputName) {
@@ -40,26 +46,44 @@ function outputNameFromInput(inputName) {
 }
 
 async function ensureOutputArtifact(job) {
-  if (!job.inputPath || job.outputPath) {
+  if (!job.inputFileId || job.outputFileId) {
     return job;
   }
 
-  const inputAbsPath = path.join(
-    /* turbopackIgnore: true */ process.cwd(),
-    job.inputPath
-  );
-  const userOutputDir = path.join(outputsDir, job.userId);
-  await fs.mkdir(userOutputDir, { recursive: true });
-
-  const outputName = outputNameFromInput(job.originalFilename);
-  const outputAbsPath = path.join(userOutputDir, `${job.id}-${outputName}`);
-
   try {
-    const content = await fs.readFile(inputAbsPath);
-    await fs.writeFile(outputAbsPath, content);
-    job.outputPath = path.relative(process.cwd(), outputAbsPath);
-    job.outputFilename = outputName;
-  } catch {
+    const bucket = await getGridFSBucket();
+    
+    // Read input file from GridFS
+    const inputStream = bucket.openDownloadStream(job.inputFileId);
+    const chunks = [];
+    
+    for await (const chunk of inputStream) {
+      chunks.push(chunk);
+    }
+    
+    const inputBuffer = Buffer.concat(chunks);
+    
+    // For now, just copy the input as output (since this is simulation)
+    const outputFilename = outputNameFromInput(job.originalFilename);
+    
+    // Upload output to GridFS and wait for completion
+    const uploadStream = bucket.openUploadStream(`${job.id}-${outputFilename}`, {
+      metadata: {
+        jobId: job.id,
+        userId: job.userId,
+        type: 'output'
+      }
+    });
+    
+    await new Promise((resolve, reject) => {
+      uploadStream.on('finish', resolve);
+      uploadStream.on('error', reject);
+      uploadStream.end(inputBuffer);
+    });
+    
+    job.outputFileId = uploadStream.id;
+    job.outputFilename = outputFilename;
+  } catch (error) {
     job.status = "failed";
     job.error = "Failed to create output artifact.";
   }
@@ -68,7 +92,11 @@ async function ensureOutputArtifact(job) {
 }
 
 async function advanceJobStates(jobs) {
-  let hasChanges = false;
+  if (!shouldSimulateJobs()) {
+    return jobs;
+  }
+
+  const collection = await jobsCollection();
   const now = Date.now();
 
   for (const job of jobs) {
@@ -89,18 +117,25 @@ async function advanceJobStates(jobs) {
     if (nextStatus !== job.status) {
       job.status = nextStatus;
       job.updatedAt = new Date().toISOString();
-      hasChanges = true;
     }
 
-    if (job.status === "completed" && !job.outputPath) {
+    if (job.status === "completed" && !job.outputFileId) {
       await ensureOutputArtifact(job);
       job.updatedAt = new Date().toISOString();
-      hasChanges = true;
     }
-  }
 
-  if (hasChanges) {
-    await writeJobs(jobs);
+    await collection.updateOne(
+      { id: job.id },
+      {
+        $set: {
+          status: job.status,
+          error: job.error,
+          outputFileId: job.outputFileId,
+          outputFilename: job.outputFilename,
+          updatedAt: job.updatedAt,
+        },
+      }
+    );
   }
 
   return jobs;
@@ -111,9 +146,9 @@ export async function createJob({
   userId,
   originalFilename,
   fileSizeBytes,
-  inputPath,
+  inputFileId,
 }) {
-  const jobs = await readJobs();
+  const collection = await jobsCollection();
   const nowIso = new Date().toISOString();
 
   const job = {
@@ -121,8 +156,8 @@ export async function createJob({
     userId,
     originalFilename,
     fileSizeBytes,
-    inputPath,
-    outputPath: null,
+    inputFileId,
+    outputFileId: null,
     outputFilename: null,
     status: "queued",
     error: null,
@@ -130,40 +165,86 @@ export async function createJob({
     updatedAt: nowIso,
   };
 
-  jobs.push(job);
-  await writeJobs(jobs);
-  return job;
+  await collection.insertOne(job);
+  return toAppJob(job);
 }
 
 export async function listJobsByUser(userId) {
-  const jobs = await readJobs();
-  const advanced = await advanceJobStates(jobs);
-
-  return advanced
-    .filter((job) => job.userId === userId)
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const collection = await jobsCollection();
+  const docs = await collection
+    .find({ userId })
+    .sort({ createdAt: -1 })
+    .toArray();
+  const jobs = docs.map(toAppJob);
+  return advanceJobStates(jobs);
 }
 
 export async function listAllJobs() {
-  const jobs = await readJobs();
-  const advanced = await advanceJobStates(jobs);
-  return advanced.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const collection = await jobsCollection();
+  const docs = await collection.find({}).sort({ createdAt: -1 }).toArray();
+  const jobs = docs.map(toAppJob);
+  return advanceJobStates(jobs);
 }
 
 export async function findJobByIdForUser(jobId, userId) {
-  const jobs = await readJobs();
-  const advanced = await advanceJobStates(jobs);
-  return advanced.find((job) => job.id === jobId && job.userId === userId) || null;
+  const collection = await jobsCollection();
+  const doc = await collection.findOne({ id: jobId, userId });
+  const job = toAppJob(doc);
+  if (!job) {
+    return null;
+  }
+
+  const [advancedJob] = await advanceJobStates([job]);
+  return advancedJob || null;
 }
 
 export async function saveInputFileForUser(userId, jobId, filename, buffer) {
-  await ensurePaths();
-  const userUploadDir = path.join(uploadsDir, userId);
-  await fs.mkdir(userUploadDir, { recursive: true });
+  const bucket = await getGridFSBucket();
   const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const fileAbsPath = path.join(userUploadDir, `${jobId}-${safeName}`);
-  await fs.writeFile(fileAbsPath, buffer);
-  return path.relative(process.cwd(), fileAbsPath);
+  const uploadStream = bucket.openUploadStream(`${jobId}-${safeName}`, {
+    metadata: {
+      jobId,
+      userId,
+      type: 'input',
+      originalFilename: filename
+    }
+  });
+  
+  await new Promise((resolve, reject) => {
+    uploadStream.on('finish', resolve);
+    uploadStream.on('error', reject);
+    uploadStream.end(buffer);
+  });
+  
+  return uploadStream.id;
+}
+
+export async function updateJobFromAnalysisEngine(jobId, update) {
+  const allowedFields = [
+    "status",
+    "error",
+    "outputFileId",
+    "outputFilename",
+    "reportId",
+    "analysisStartedAt",
+    "analysisCompletedAt",
+  ];
+  const $set = { updatedAt: new Date().toISOString() };
+
+  for (const field of allowedFields) {
+    if (Object.prototype.hasOwnProperty.call(update, field)) {
+      $set[field] = update[field];
+    }
+  }
+
+  const collection = await jobsCollection();
+  const updated = await collection.findOneAndUpdate(
+    { id: jobId },
+    { $set },
+    { returnDocument: "after" }
+  );
+
+  return toAppJob(updated);
 }
 
 export function toPublicJob(job) {
@@ -172,18 +253,10 @@ export function toPublicJob(job) {
     status: job.status,
     originalFilename: job.originalFilename,
     fileSizeBytes: job.fileSizeBytes,
-    hasOutput: Boolean(job.outputPath),
+    hasOutput: Boolean(job.outputFileId),
     outputFilename: job.outputFilename,
     error: job.error,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };
 }
-
-export function outputAbsolutePath(job) {
-  if (!job.outputPath) {
-    return null;
-  }
-  return path.join(/* turbopackIgnore: true */ process.cwd(), job.outputPath);
-}
-

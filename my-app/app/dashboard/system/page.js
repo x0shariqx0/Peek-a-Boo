@@ -67,7 +67,7 @@ export default async function SystemHealthPage() {
             <li>Web UI: Running</li>
             <li>API: Running</li>
             <li>Worker: Prototype (job state simulation)</li>
-            <li>Database: MongoDB (planned) / Local storage (current)</li>
+            <li>Database: MongoDB primary store</li>
           </ul>
         </div>
 

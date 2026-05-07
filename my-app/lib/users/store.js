@@ -1,10 +1,6 @@
-import { promises as fs } from "fs";
-import path from "path";
 import crypto from "crypto";
 import { hashPassword } from "@/lib/auth/index";
-
-const dataDir = path.join(process.cwd(), "data");
-const usersFile = path.join(dataDir, "users.json");
+import { getCollection } from "@/lib/database/mongodb";
 
 const DEFAULT_ADMIN_ID = "00000000-0000-0000-0000-000000000001";
 const DEFAULT_ADMIN_EMAIL =
@@ -12,34 +8,6 @@ const DEFAULT_ADMIN_EMAIL =
 const DEFAULT_ADMIN_FULL_NAME =
   process.env.DEFAULT_ADMIN_FULL_NAME?.trim() || "System Administrator";
 const DEFAULT_ADMIN_PASSWORD = process.env.DEFAULT_ADMIN_PASSWORD || "";
-
-async function ensureUsersFile() {
-  await fs.mkdir(dataDir, { recursive: true });
-  try {
-    await fs.access(usersFile);
-  } catch {
-    await fs.writeFile(usersFile, "[]", "utf8");
-  }
-}
-
-function normalizeUsers(users) {
-  let didChange = false;
-  const normalized = users.map((user) => {
-    if (!user || typeof user !== "object") {
-      didChange = true;
-      return null;
-    }
-
-    if (user.role !== "admin" && user.role !== "user") {
-      didChange = true;
-      return { ...user, role: "user" };
-    }
-
-    return user;
-  });
-
-  return { users: normalized.filter(Boolean), didChange };
-}
 
 function resolveDefaultAdminPassword() {
   if (DEFAULT_ADMIN_PASSWORD) {
@@ -53,136 +21,214 @@ function resolveDefaultAdminPassword() {
   return "Admin@123456";
 }
 
-async function ensureDefaultAdminUser(users) {
-  const adminPassword = resolveDefaultAdminPassword();
-  if (!adminPassword) {
-    return { users, didChange: false };
-  }
-
-  const existingAdmin = users.find((u) => u?.email === DEFAULT_ADMIN_EMAIL);
-  if (existingAdmin) {
-    if (existingAdmin.role !== "admin") {
-      const updatedUsers = users.map((u) =>
-        u.email === DEFAULT_ADMIN_EMAIL ? { ...u, role: "admin" } : u
-      );
-      return { users: updatedUsers, didChange: true };
-    }
-    return { users, didChange: false };
-  }
-
-  const newAdmin = {
-    id: DEFAULT_ADMIN_ID,
-    fullName: DEFAULT_ADMIN_FULL_NAME,
-    email: DEFAULT_ADMIN_EMAIL,
-    passwordHash: hashPassword(adminPassword),
-    role: "admin",
-    createdAt: new Date().toISOString(),
-  };
-
-  return { users: [...users, newAdmin], didChange: true };
+function normalizeRole(role) {
+  return role === "admin" ? "admin" : "user";
 }
 
-export async function readUsers() {
-  await ensureUsersFile();
-  const raw = await fs.readFile(usersFile, "utf8");
-
-  try {
-    const parsed = JSON.parse(raw);
-    const list = Array.isArray(parsed) ? parsed : [];
-    const normalized = normalizeUsers(list);
-    const withAdmin = await ensureDefaultAdminUser(normalized.users);
-
-    if (normalized.didChange || withAdmin.didChange) {
-      await writeUsers(withAdmin.users);
-    }
-
-    return withAdmin.users;
-  } catch {
-    return [];
-  }
-}
-
-async function writeUsers(users) {
-  await fs.writeFile(usersFile, JSON.stringify(users, null, 2), "utf8");
-}
-
-export async function findUserByEmail(email) {
-  const users = await readUsers();
-  const normalizedEmail = email.trim().toLowerCase();
-  return users.find((u) => u.email === normalizedEmail) || null;
-}
-
-export async function findUserById(userId) {
-  const users = await readUsers();
-  return users.find((u) => u.id === userId) || null;
-}
-
-export async function createUser({ fullName, email, passwordHash }) {
-  const users = await readUsers();
-  const normalizedEmail = email.trim().toLowerCase();
-
-  const existingUser = users.find((u) => u.email === normalizedEmail);
-  if (existingUser) {
+function toAppUser(user, credential) {
+  if (!user) {
     return null;
   }
 
-  const newUser = {
-    id: crypto.randomUUID(),
-    fullName: fullName.trim(),
-    email: normalizedEmail,
-    passwordHash,
-    role: "user",
-    createdAt: new Date().toISOString(),
+  return {
+    id: user.id,
+    fullName: user.fullName || "",
+    email: user.email || "",
+    passwordHash: credential?.passwordHash || "",
+    role: normalizeRole(user.role),
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
+}
+
+function isDuplicateKeyError(error) {
+  return error?.code === 11000;
+}
+
+async function usersCollection() {
+  return getCollection("users");
+}
+
+async function credentialsCollection() {
+  return getCollection("credentials");
+}
+
+async function ensureDefaultAdminUser() {
+  const adminPassword = resolveDefaultAdminPassword();
+  if (!adminPassword) {
+    return;
+  }
+
+  const users = await usersCollection();
+  const credentials = await credentialsCollection();
+  const existingAdmin = await users.findOne({ email: DEFAULT_ADMIN_EMAIL });
+
+  if (existingAdmin) {
+    if (existingAdmin.role !== "admin") {
+      await users.updateOne(
+        { email: DEFAULT_ADMIN_EMAIL },
+        { $set: { role: "admin", updatedAt: new Date().toISOString() } }
+      );
+    }
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const newAdminUser = {
+    id: DEFAULT_ADMIN_ID,
+    fullName: DEFAULT_ADMIN_FULL_NAME,
+    email: DEFAULT_ADMIN_EMAIL,
+    role: "admin",
+    createdAt: nowIso,
+    updatedAt: nowIso,
   };
 
-  users.push(newUser);
-  await writeUsers(users);
-  return newUser;
+  const newAdminCredential = {
+    userId: DEFAULT_ADMIN_ID,
+    passwordHash: hashPassword(adminPassword),
+    createdAt: nowIso,
+  };
+
+  try {
+    await users.insertOne(newAdminUser);
+    await credentials.insertOne(newAdminCredential);
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) {
+      throw error;
+    }
+  }
+}
+
+export async function readUsers() {
+  await ensureDefaultAdminUser();
+  const users = await usersCollection();
+  const credentials = await credentialsCollection();
+  const userDocs = await users.find({}).sort({ createdAt: 1 }).toArray();
+  
+  const result = [];
+  for (const user of userDocs) {
+    const credential = await credentials.findOne({ userId: user.id });
+    result.push(toAppUser(user, credential));
+  }
+  return result;
+}
+
+export async function findUserByEmail(email) {
+  await ensureDefaultAdminUser();
+  const users = await usersCollection();
+  const credentials = await credentialsCollection();
+  const normalizedEmail = email.trim().toLowerCase();
+  const user = await users.findOne({ email: normalizedEmail });
+  
+  if (!user) {
+    return null;
+  }
+  
+  const credential = await credentials.findOne({ userId: user.id });
+  return toAppUser(user, credential);
+}
+
+export async function findUserById(userId) {
+  await ensureDefaultAdminUser();
+  const users = await usersCollection();
+  const credentials = await credentialsCollection();
+  const user = await users.findOne({ id: userId });
+  
+  if (!user) {
+    return null;
+  }
+  
+  const credential = await credentials.findOne({ userId: user.id });
+  return toAppUser(user, credential);
+}
+
+export async function createUser({ fullName, email, passwordHash }) {
+  await ensureDefaultAdminUser();
+  const users = await usersCollection();
+  const credentials = await credentialsCollection();
+  const normalizedEmail = email.trim().toLowerCase();
+  const nowIso = new Date().toISOString();
+  const userId = crypto.randomUUID();
+
+  const newUser = {
+    id: userId,
+    fullName: fullName.trim(),
+    email: normalizedEmail,
+    role: "user",
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  const newCredential = {
+    userId,
+    passwordHash,
+    createdAt: nowIso,
+  };
+
+  try {
+    await users.insertOne(newUser);
+    await credentials.insertOne(newCredential);
+    return toAppUser(newUser, newCredential);
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export async function updateUserProfile(userId, { fullName, email }) {
-  const users = await readUsers();
-  const userIndex = users.findIndex((u) => u.id === userId);
-
-  if (userIndex === -1) {
-    return { user: null, error: "not_found" };
-  }
-
+  const users = await usersCollection();
+  const credentials = await credentialsCollection();
   const normalizedEmail = email.trim().toLowerCase();
-  const conflictingUser = users.find(
-    (u) => u.email === normalizedEmail && u.id !== userId
-  );
+  const conflictingUser = await users.findOne({
+    email: normalizedEmail,
+    id: { $ne: userId },
+  });
 
   if (conflictingUser) {
     return { user: null, error: "email_taken" };
   }
 
-  const updatedUser = {
-    ...users[userIndex],
-    fullName: fullName.trim(),
-    email: normalizedEmail,
-  };
+  const result = await users.findOneAndUpdate(
+    { id: userId },
+    {
+      $set: {
+        fullName: fullName.trim(),
+        email: normalizedEmail,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+    { returnDocument: "after" }
+  );
 
-  users[userIndex] = updatedUser;
-  await writeUsers(users);
-  return { user: updatedUser, error: null };
+  if (!result) {
+    return { user: null, error: "not_found" };
+  }
+
+  const credential = await credentials.findOne({ userId });
+  return { user: toAppUser(result, credential), error: null };
 }
 
 export async function updateUserPassword(userId, passwordHash) {
-  const users = await readUsers();
-  const userIndex = users.findIndex((u) => u.id === userId);
+  const users = await usersCollection();
+  const credentials = await credentialsCollection();
+  
+  // Update password in credentials collection
+  await credentials.findOneAndUpdate(
+    { userId },
+    {
+      $set: {
+        passwordHash,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+    { returnDocument: "after" }
+  );
 
-  if (userIndex === -1) {
-    return null;
-  }
-
-  const updatedUser = {
-    ...users[userIndex],
-    passwordHash,
-  };
-
-  users[userIndex] = updatedUser;
-  await writeUsers(users);
-  return updatedUser;
+  // Get updated user
+  const user = await users.findOne({ id: userId });
+  const credential = await credentials.findOne({ userId });
+  
+  return toAppUser(user, credential);
 }
-
