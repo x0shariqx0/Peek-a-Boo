@@ -1,0 +1,22 @@
+# Local environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# App dependencies and build output
+my-app/node_modules/
+my-app/.next/
+my-app/out/
+my-app/build/
+
+# Runtime data and generated artifacts
+my-app/data/users.json
+my-app/data/jobs.json
+my-app/uploads/
+my-app/outputs/
+
+# Logs and OS files
+*.log
+.DS_Store
