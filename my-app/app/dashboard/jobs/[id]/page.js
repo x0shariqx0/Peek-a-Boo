@@ -262,17 +262,49 @@ export default function JobDetailsPage() {
                   <div className="border-t border-zinc-800 p-5 text-sm text-gray-300">
                      {analysis.die.status === "error" ? (
                        <p className="text-red-400">DIE analysis failed: {analysis.die.message || analysis.die.stderr}</p>
-                     ) : analysis.die.detections && analysis.die.detections.length > 0 ? (
-                       <ul className="list-disc list-inside space-y-1">
-                         {analysis.die.detections.map((det, idx) => (
-                           <li key={idx}>
-                             <span className="font-semibold text-gray-100">{det.type || "Unknown"}:</span> {det.name} {det.version && `(v${det.version})`}
-                           </li>
-                         ))}
-                       </ul>
-                     ) : (
-                       <p className="text-gray-500">No specific compiler or packer detected.</p>
-                     )}
+                     ) : (() => {
+                       let detections = analysis.die.detections || [];
+                       let normalizedDetections = [];
+                       
+                       // Recursively find valid detection objects
+                       function extractDetections(obj) {
+                         if (!obj) return;
+                         if (Array.isArray(obj)) {
+                           obj.forEach(extractDetections);
+                         } else if (typeof obj === 'object') {
+                           const type = obj.type || obj.Type || obj.type_name;
+                           const name = obj.name || obj.string || obj.Name || obj.string_name || obj.info;
+                           if (type || name) {
+                             normalizedDetections.push(obj);
+                           } else {
+                             // If it doesn't look like a detection itself, search its values
+                             Object.values(obj).forEach(extractDetections);
+                           }
+                         }
+                       }
+                       
+                       extractDetections(detections);
+                       
+                       if (normalizedDetections.length > 0) {
+                         return (
+                           <ul className="list-disc list-inside space-y-1">
+                             {normalizedDetections.map((det, idx) => {
+                               const type = det.type || det.Type || det.type_name;
+                               const name = det.name || det.string || det.Name || det.string_name || det.info;
+                               const version = det.version || det.Version;
+                               
+                               return (
+                                 <li key={idx}>
+                                   <span className="font-semibold text-gray-100">{type || "Unknown"}:</span> {name || "Unknown"} {version && `(v${version})`}
+                                 </li>
+                               );
+                             })}
+                           </ul>
+                         );
+                       } else {
+                         return <p className="text-gray-500">No specific compiler or packer detected.</p>;
+                       }
+                     })()}
                   </div>
                 </details>
               )}

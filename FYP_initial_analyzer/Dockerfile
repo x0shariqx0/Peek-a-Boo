@@ -64,7 +64,10 @@ RUN chmod +x /app/tools/capa
 
 # DIE portable (CLI + libraries + signature databases)
 COPY Tools/die_linux_portable/ /app/tools/die_linux_portable/
-RUN chmod +x /app/tools/die_linux_portable/diec.sh \
+RUN apt-get update && apt-get install -y dos2unix \
+    && dos2unix /app/tools/die_linux_portable/diec.sh \
+    && dos2unix /app/tools/die_linux_portable/base/diec \
+    && chmod +x /app/tools/die_linux_portable/diec.sh \
     && chmod +x /app/tools/die_linux_portable/base/diec
 
 # ── 3b. Verify tools can load all shared libs ───────────────
