@@ -1,0 +1,31 @@
+# ─────────────────────────────────────────────
+# Pipeline Configuration
+# ─────────────────────────────────────────────
+# Add / remove / reorder stages here.
+# Each entry maps to  stages/<module_path>/runner.py :: StageRunner
+
+pipeline:
+  name: "PE Analysis Pipeline"
+  version: "1.0.0"
+
+stages:
+  - name: "Initial Analysis (capa + DIE)"
+    module: "stages.stage_01_initial.runner"
+    enabled: true
+
+  # Future stages — uncomment when ready
+  # - name: "LLVM IR Lifting"
+  #   module: "stages.stage_02_lifting.runner"
+  #   enabled: true
+
+  # - name: "Dummy / Smoke Test"
+  #   module: "stages.stage_XX_dummy.runner"
+  #   enabled: false
+
+server:
+  host: "0.0.0.0"
+  port: 3002
+
+tools:
+  capa_path: "/app/tools/capa"
+  die_path: "/app/tools/die_linux_portable/diec.sh"
