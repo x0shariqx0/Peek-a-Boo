@@ -12,7 +12,7 @@ export default function HelpPage() {
         <section className="rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-6">
           <h3 className="text-lg font-semibold">Supported Input</h3>
           <p className="mt-2 text-sm text-gray-300">
-            Portable Executable files (`.exe`) for x86/x64 architecture.
+            Portable Executable files (`.exe`, `.dll`) for x86/x64 architecture.
           </p>
         </section>
 

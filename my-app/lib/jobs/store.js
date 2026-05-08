@@ -130,28 +130,26 @@ export async function saveReportForJob(userId, jobId, reportObj) {
   return uploadStream.id;
 }
 
-export function getReportForJob(reportId) {
-  return new Promise(async (resolve, reject) => {
-    try {
-      const bucket = await getGridFSBucket();
-      const downloadStream = bucket.openDownloadStream(reportId);
-      
-      const chunks = [];
-      downloadStream.on('data', (chunk) => chunks.push(chunk));
-      downloadStream.on('end', () => {
-        try {
-          const buffer = Buffer.concat(chunks);
-          resolve(JSON.parse(buffer.toString("utf-8")));
-        } catch (e) {
-          reject(e);
-        }
-      });
-      downloadStream.on('error', reject);
-    } catch (e) {
-      reject(e);
-    }
+export async function getReportForJob(reportId) {
+  const bucket = await getGridFSBucket();
+  const downloadStream = bucket.openDownloadStream(reportId);
+
+  const chunks = [];
+  return new Promise((resolve, reject) => {
+    downloadStream.on('data', (chunk) => chunks.push(chunk));
+    downloadStream.on('end', () => {
+      try {
+        const buffer = Buffer.concat(chunks);
+        resolve(JSON.parse(buffer.toString("utf-8")));
+      } catch (e) {
+        reject(e);
+      }
+    });
+    downloadStream.on('error', reject);
   });
 }
+
+const MAX_ENGINE_RESPONSE_BYTES = 50 * 1024 * 1024; // 50 MB safety limit
 
 export async function runRealAnalysis(jobId, userId, buffer, filename) {
   const collection = await jobsCollection();
@@ -185,7 +183,15 @@ export async function runRealAnalysis(jobId, userId, buffer, filename) {
         },
         (res) => {
           let data = "";
-          res.on("data", (chunk) => { data += chunk; });
+          let totalBytes = 0;
+          res.on("data", (chunk) => {
+            totalBytes += chunk.length;
+            if (totalBytes > MAX_ENGINE_RESPONSE_BYTES) {
+              req.destroy();
+              return reject(new Error(`Analysis engine response exceeded ${MAX_ENGINE_RESPONSE_BYTES / (1024 * 1024)} MB limit`));
+            }
+            data += chunk;
+          });
           res.on("end", () => {
             if (res.statusCode < 200 || res.statusCode >= 300) {
               return reject(new Error(`Engine returned ${res.statusCode}: ${data}`));
@@ -193,7 +199,7 @@ export async function runRealAnalysis(jobId, userId, buffer, filename) {
             try {
               resolve(JSON.parse(data));
             } catch (err) {
-              reject(new Error("Failed to parse JSON response from engine"));
+              reject(new Error(`Failed to parse JSON response from engine (${totalBytes} bytes received)`));
             }
           });
         }

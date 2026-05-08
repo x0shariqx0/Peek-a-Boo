@@ -58,7 +58,7 @@ export default function NewAnalysisPage() {
       <div className="rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-8">
         <h3 className="text-xl font-semibold">Upload Binary File</h3>
         <p className="mb-6 mt-2 text-sm text-gray-400">
-          Supported formats: x86 or x64 `.exe` | Max file size: 20MB
+          Supported formats: x86 or x64 `.exe` `.dll` | Max file size: 20MB
         </p>
 
         <label
@@ -74,7 +74,7 @@ export default function NewAnalysisPage() {
           <input
             id="file-upload"
             type="file"
-            accept=".exe"
+            accept=".exe,.dll"
             className="hidden"
             onChange={handleFileChange}
           />

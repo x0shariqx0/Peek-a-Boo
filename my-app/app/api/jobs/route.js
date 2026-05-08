@@ -41,9 +41,10 @@ export async function POST(request) {
     }
 
     const fileName = (file.name || "").trim();
-    if (!fileName.toLowerCase().endsWith(".exe")) {
+    const lowerName = fileName.toLowerCase();
+    if (!lowerName.endsWith(".exe") && !lowerName.endsWith(".dll")) {
       return NextResponse.json(
-        { message: "Only .exe binaries are supported." },
+        { message: "Only .exe and .dll PE binaries are supported." },
         { status: 400 }
       );
     }

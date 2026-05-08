@@ -167,7 +167,22 @@ export default function JobDetailsPage() {
           {isReportLoading && <p className="mt-5 text-sm text-gray-400">Loading rich report data...</p>}
 
           {reportData && (() => {
-            const analysis = reportData.stages?.initial_analysis || reportData;
+            const analysis = reportData.stages?.initial_analysis;
+            if (!analysis) {
+              return (
+                <div className="mt-8 rounded-lg border border-yellow-700 bg-yellow-950 p-5">
+                  <h3 className="text-lg font-semibold text-yellow-400">Report Structure Unexpected</h3>
+                  <p className="mt-2 text-sm text-yellow-300">
+                    The analysis report was received but does not contain the expected <code className="bg-yellow-900 px-1 rounded">stages.initial_analysis</code> key.
+                    You can still download the raw JSON report above.
+                  </p>
+                  <details className="mt-3">
+                    <summary className="text-xs text-yellow-500 cursor-pointer hover:text-yellow-300">Show raw report keys</summary>
+                    <pre className="mt-2 text-xs text-gray-400 overflow-x-auto">{JSON.stringify(Object.keys(reportData), null, 2)}</pre>
+                  </details>
+                </div>
+              );
+            }
             return (
             <div className="mt-8 space-y-6">
               <h2 className="text-2xl font-bold border-b border-zinc-800 pb-2">Analysis Results</h2>

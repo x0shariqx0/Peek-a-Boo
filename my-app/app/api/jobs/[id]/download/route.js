@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { getGridFSBucket } from "@/lib/database/mongodb";
 import { findJobByIdForUser } from "@/lib/jobs/store";
 import { getSessionUser } from "@/lib/session/index";
