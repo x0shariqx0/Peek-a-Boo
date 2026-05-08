@@ -1,14 +1,12 @@
 import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
+import http from "http";
+import https from "https";
 import { getCollection, getGridFSBucket } from "@/lib/database/mongodb";
 
 const uploadsDir = path.join(process.cwd(), "uploads");
 const outputsDir = path.join(process.cwd(), "outputs");
-
-function shouldSimulateJobs() {
-  return process.env.JOB_SIMULATION_ENABLED !== "false";
-}
 
 async function ensureArtifactPaths() {
   await fs.mkdir(uploadsDir, { recursive: true });
@@ -32,113 +30,12 @@ function toAppJob(job) {
     inputFileId: job.inputFileId,
     outputFileId: job.outputFileId || null,
     outputFilename: job.outputFilename || null,
+    reportId: job.reportId || null,
     status: job.status || "queued",
     error: job.error || null,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };
-}
-
-function outputNameFromInput(inputName) {
-  const ext = path.extname(inputName);
-  const base = path.basename(inputName, ext);
-  return `${base}-deobfuscated${ext || ".exe"}`;
-}
-
-async function ensureOutputArtifact(job) {
-  if (!job.inputFileId || job.outputFileId) {
-    return job;
-  }
-
-  try {
-    const bucket = await getGridFSBucket();
-    
-    // Read input file from GridFS
-    const inputStream = bucket.openDownloadStream(job.inputFileId);
-    const chunks = [];
-    
-    for await (const chunk of inputStream) {
-      chunks.push(chunk);
-    }
-    
-    const inputBuffer = Buffer.concat(chunks);
-    
-    // For now, just copy the input as output (since this is simulation)
-    const outputFilename = outputNameFromInput(job.originalFilename);
-    
-    // Upload output to GridFS and wait for completion
-    const uploadStream = bucket.openUploadStream(`${job.id}-${outputFilename}`, {
-      metadata: {
-        jobId: job.id,
-        userId: job.userId,
-        type: 'output'
-      }
-    });
-    
-    await new Promise((resolve, reject) => {
-      uploadStream.on('finish', resolve);
-      uploadStream.on('error', reject);
-      uploadStream.end(inputBuffer);
-    });
-    
-    job.outputFileId = uploadStream.id;
-    job.outputFilename = outputFilename;
-  } catch (error) {
-    job.status = "failed";
-    job.error = "Failed to create output artifact.";
-  }
-
-  return job;
-}
-
-async function advanceJobStates(jobs) {
-  if (!shouldSimulateJobs()) {
-    return jobs;
-  }
-
-  const collection = await jobsCollection();
-  const now = Date.now();
-
-  for (const job of jobs) {
-    if (job.status === "completed" || job.status === "failed") {
-      continue;
-    }
-
-    const createdAtMs = new Date(job.createdAt).getTime();
-    const elapsedMs = now - createdAtMs;
-    let nextStatus = "queued";
-
-    if (elapsedMs >= 12000) {
-      nextStatus = "completed";
-    } else if (elapsedMs >= 5000) {
-      nextStatus = "processing";
-    }
-
-    if (nextStatus !== job.status) {
-      job.status = nextStatus;
-      job.updatedAt = new Date().toISOString();
-    }
-
-    if (job.status === "completed" && !job.outputFileId) {
-      await ensureOutputArtifact(job);
-      job.updatedAt = new Date().toISOString();
-    }
-
-    await collection.updateOne(
-      { id: job.id },
-      {
-        $set: {
-          status: job.status,
-          error: job.error,
-          outputFileId: job.outputFileId,
-          outputFilename: job.outputFilename,
-          updatedAt: job.updatedAt,
-        },
-      }
-    );
-  }
-
-  return jobs;
 }
 
 export async function createJob({
@@ -159,6 +56,7 @@ export async function createJob({
     inputFileId,
     outputFileId: null,
     outputFilename: null,
+    reportId: null,
     status: "queued",
     error: null,
     createdAt: nowIso,
@@ -175,27 +73,19 @@ export async function listJobsByUser(userId) {
     .find({ userId })
     .sort({ createdAt: -1 })
     .toArray();
-  const jobs = docs.map(toAppJob);
-  return advanceJobStates(jobs);
+  return docs.map(toAppJob);
 }
 
 export async function listAllJobs() {
   const collection = await jobsCollection();
   const docs = await collection.find({}).sort({ createdAt: -1 }).toArray();
-  const jobs = docs.map(toAppJob);
-  return advanceJobStates(jobs);
+  return docs.map(toAppJob);
 }
 
 export async function findJobByIdForUser(jobId, userId) {
   const collection = await jobsCollection();
   const doc = await collection.findOne({ id: jobId, userId });
-  const job = toAppJob(doc);
-  if (!job) {
-    return null;
-  }
-
-  const [advancedJob] = await advanceJobStates([job]);
-  return advancedJob || null;
+  return toAppJob(doc);
 }
 
 export async function saveInputFileForUser(userId, jobId, filename, buffer) {
@@ -217,6 +107,136 @@ export async function saveInputFileForUser(userId, jobId, filename, buffer) {
   });
   
   return uploadStream.id;
+}
+
+export async function saveReportForJob(userId, jobId, reportObj) {
+  const bucket = await getGridFSBucket();
+  const uploadStream = bucket.openUploadStream(`${jobId}-report.json`, {
+    metadata: {
+      jobId,
+      userId,
+      type: 'report'
+    }
+  });
+  
+  const buffer = Buffer.from(JSON.stringify(reportObj, null, 2), "utf-8");
+  
+  await new Promise((resolve, reject) => {
+    uploadStream.on('finish', resolve);
+    uploadStream.on('error', reject);
+    uploadStream.end(buffer);
+  });
+  
+  return uploadStream.id;
+}
+
+export function getReportForJob(reportId) {
+  return new Promise(async (resolve, reject) => {
+    try {
+      const bucket = await getGridFSBucket();
+      const downloadStream = bucket.openDownloadStream(reportId);
+      
+      const chunks = [];
+      downloadStream.on('data', (chunk) => chunks.push(chunk));
+      downloadStream.on('end', () => {
+        try {
+          const buffer = Buffer.concat(chunks);
+          resolve(JSON.parse(buffer.toString("utf-8")));
+        } catch (e) {
+          reject(e);
+        }
+      });
+      downloadStream.on('error', reject);
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
+export async function runRealAnalysis(jobId, userId, buffer, filename) {
+  const collection = await jobsCollection();
+  
+  try {
+    // 1. Mark as processing
+    await collection.updateOne(
+      { id: jobId },
+      { $set: { status: "processing", updatedAt: new Date().toISOString() } }
+    );
+
+    // 2. Send to analysis engine
+    const engineUrl = process.env.ANALYSIS_ENGINE_URL || "http://analysis-engine:3002";
+    const base64Data = buffer.toString("base64");
+    const payload = JSON.stringify({ binary_b64: base64Data, filename });
+
+    const isHttps = engineUrl.startsWith("https:");
+    const requestModule = isHttps ? https : http;
+    const url = new URL(`${engineUrl}/analyze`);
+
+    const reportJson = await new Promise((resolve, reject) => {
+      const req = requestModule.request(
+        url,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(payload),
+          },
+          timeout: 1200000, // 20 minutes timeout
+        },
+        (res) => {
+          let data = "";
+          res.on("data", (chunk) => { data += chunk; });
+          res.on("end", () => {
+            if (res.statusCode < 200 || res.statusCode >= 300) {
+              return reject(new Error(`Engine returned ${res.statusCode}: ${data}`));
+            }
+            try {
+              resolve(JSON.parse(data));
+            } catch (err) {
+              reject(new Error("Failed to parse JSON response from engine"));
+            }
+          });
+        }
+      );
+
+      req.on("error", (err) => reject(err));
+      req.on("timeout", () => {
+        req.destroy();
+        reject(new Error("Analysis engine request timed out"));
+      });
+
+      req.write(payload);
+      req.end();
+    });
+
+    // 3. Save report to GridFS
+    const reportId = await saveReportForJob(userId, jobId, reportJson);
+
+    // 4. Update job to completed
+    await collection.updateOne(
+      { id: jobId },
+      { 
+        $set: { 
+          status: "completed", 
+          reportId: reportId,
+          updatedAt: new Date().toISOString() 
+        } 
+      }
+    );
+    console.log(`[Job ${jobId}] Analysis completed successfully.`);
+  } catch (error) {
+    console.error(`[Job ${jobId}] Analysis failed:`, error);
+    await collection.updateOne(
+      { id: jobId },
+      { 
+        $set: { 
+          status: "failed", 
+          error: error.message || "Unknown error occurred during analysis.",
+          updatedAt: new Date().toISOString() 
+        } 
+      }
+    );
+  }
 }
 
 export async function updateJobFromAnalysisEngine(jobId, update) {
@@ -255,6 +275,7 @@ export function toPublicJob(job) {
     fileSizeBytes: job.fileSizeBytes,
     hasOutput: Boolean(job.outputFileId),
     outputFilename: job.outputFilename,
+    hasReport: Boolean(job.reportId),
     error: job.error,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,

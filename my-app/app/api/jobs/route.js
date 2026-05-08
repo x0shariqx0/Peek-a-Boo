@@ -5,6 +5,7 @@ import {
   listJobsByUser,
   saveInputFileForUser,
   toPublicJob,
+  runRealAnalysis,
 } from "@/lib/jobs/store";
 import { getSessionUser } from "@/lib/session/index";
 
@@ -65,6 +66,9 @@ export async function POST(request) {
       fileSizeBytes: file.size,
       inputFileId,
     });
+
+    // Start analysis in background (do not await)
+    runRealAnalysis(jobId, user.id, buffer, fileName).catch(console.error);
 
     return NextResponse.json({ job: toPublicJob(job) }, { status: 201 });
   } catch (error) {

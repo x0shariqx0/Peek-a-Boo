@@ -13,14 +13,23 @@ services:
       DEFAULT_ADMIN_FULL_NAME: ${DEFAULT_ADMIN_FULL_NAME:-System Administrator}
       MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-admin}:${MONGO_INITDB_ROOT_PASSWORD:-change_me_strong_password}@mongodb:27017/${MONGODB_DB_NAME:-peekaboo}?authSource=admin
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-peekaboo}
-      JOB_SIMULATION_ENABLED: ${JOB_SIMULATION_ENABLED:-true}
-      ANALYSIS_ENGINE_URL: ${ANALYSIS_ENGINE_URL:-http://analysis-engine:8000}
+      JOB_SIMULATION_ENABLED: ${JOB_SIMULATION_ENABLED:-false}
+      ANALYSIS_ENGINE_URL: ${ANALYSIS_ENGINE_URL:-http://analysis-engine:3002}
     depends_on:
       mongodb:
         condition: service_healthy
     volumes:
       - uploads:/app/uploads
       - outputs:/app/outputs
+
+  analysis-engine:
+    build:
+      context: ./FYP_initial_analyzer
+    image: pe-pipeline:version0.4
+    container_name: pe-analyzer
+    ports:
+      - "3002:3002"
+    restart: unless-stopped
 
   mongodb:
     image: mongo:7

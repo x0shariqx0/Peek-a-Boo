@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { findJobByIdForUser, toPublicJob } from "@/lib/jobs/store";
+import { findJobByIdForUser, getReportForJob } from "@/lib/jobs/store";
 import { getSessionUser } from "@/lib/session/index";
 
 export const runtime = "nodejs";
 
-export async function GET(_request, { params }) {
+export async function GET(request, { params }) {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
@@ -16,24 +16,22 @@ export async function GET(_request, { params }) {
     return NextResponse.json({ message: "Job not found." }, { status: 404 });
   }
 
-  const publicJob = toPublicJob(job);
-  const report = {
-    reportId: publicJob.id,
-    generatedAt: new Date().toISOString(),
-    job: publicJob,
-    summary: {
-      status: publicJob.status,
-      inputFile: publicJob.originalFilename,
-      hasOutput: publicJob.hasOutput,
-      outputFilename: publicJob.outputFilename,
-      error: publicJob.error,
-    },
-    findings: [],
-  };
+  if (!job.reportId) {
+    return NextResponse.json({ message: "Report not available yet." }, { status: 404 });
+  }
 
-  return NextResponse.json(report, {
-    headers: {
-      "content-disposition": `attachment; filename="${publicJob.id}-report.json"`,
-    },
-  });
+  const url = new URL(request.url);
+  const download = url.searchParams.get("download") === "1";
+
+  try {
+    const report = await getReportForJob(job.reportId);
+    const headers = {};
+    if (download) {
+      headers["content-disposition"] = `attachment; filename="${job.id}-report.json"`;
+    }
+    return NextResponse.json(report, { headers });
+  } catch (error) {
+    console.error(`Failed to fetch report for job ${id}:`, error);
+    return NextResponse.json({ message: "Failed to fetch report." }, { status: 500 });
+  }
 }
