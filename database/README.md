@@ -1,25 +1,15 @@
-# Database Service
+# Database Initialization
 
-This folder contains the MongoDB service files used by the app.
+This folder contains the MongoDB initialization script used by the root Docker Compose stack.
 
-MongoDB is now the primary data store for users and jobs. The root `docker-compose.yml` is the recommended way to run the full web + database stack.
+The repository-level `docker-compose.yml` is the supported way to start the full web and database stack. It mounts the `database/init/` directory into the MongoDB container.
 
-## Setup
+## What is included
 
-1. `cp .env.example .env`
-2. Change `MONGO_INITDB_ROOT_PASSWORD` in `.env`
-3. `docker compose up -d`
-4. `docker compose ps`
-
-## Data model bootstrap
-The init script creates:
-- `users`
-- `jobs`
-- `artifacts` (unique `sha256`)
-- `reports`
+- `database/init/01-init.js`: Creates collections and indexes for `users`, `credentials`, `jobs`, `artifacts`, and `reports`
 
 ## Notes
 
-- Init scripts run only when `data/` is empty.
-- For a fresh re-init, stop compose and remove `database/data/*`.
-- Do not commit `.env` or `data/`.
+- The init script only runs on first MongoDB startup when the data directory is empty.
+- To reinitialize the database, stop the containers and remove the MongoDB volume or data folder before restarting.
+- Do not commit runtime database files or volumes.

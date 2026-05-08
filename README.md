@@ -201,31 +201,28 @@ cd my-app
 npm install
 ```
 
-Create `my-app/.env.local`:
+Create root `.env` in the repository root with this content:
 
 ```bash
 JWT_SECRET=replace_with_long_random_secret
 DEFAULT_ADMIN_EMAIL=admin@peekaboo.local
 DEFAULT_ADMIN_PASSWORD=Admin@123456
 DEFAULT_ADMIN_FULL_NAME=System Administrator
-MONGODB_URI=mongodb://admin:change_me_strong_password@localhost:27017/peekaboo?authSource=admin
+MONGO_INITDB_ROOT_USERNAME=admin
+MONGO_INITDB_ROOT_PASSWORD=strongpassword123
+MONGO_INITDB_DATABASE=peekaboo
 MONGODB_DB_NAME=peekaboo
 JOB_SIMULATION_ENABLED=true
+ANALYSIS_ENGINE_URL=http://analysis-engine:8000
+MONGODB_URI=mongodb://admin:strongpassword123@localhost:27017/peekaboo?authSource=admin
 ```
 
-Start MongoDB locally before starting the app:
+If you want to run the app outside Docker with `npm run dev`, optionally create `my-app/.env.local` with the same values.
+
+Start the full stack from the repository root:
 
 ```bash
-cd ../database
-copy .env.example .env
-docker compose up -d
-cd ../my-app
-```
-
-Start development:
-
-```bash
-npm run dev
+docker compose up --build
 ```
 
 Open `http://localhost:3000`.

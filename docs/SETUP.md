@@ -21,9 +21,8 @@ docker --version    # Should show Docker version 20+
 
 ```
 Final Year Project/
-├── .env                          # Root environment variables
+├── .env                          # Root environment variables used by Docker Compose
 ├── my-app/                       # Next.js application
-│   ├── .env.local               # App-specific environment variables
 │   ├── package.json
 │   ├── app/                     # Next.js routes and pages
 │   ├── lib/                     # Reusable business logic
@@ -32,7 +31,6 @@ Final Year Project/
 ├── database/
 │   ├── init/
 │   │   └── 01-init.js          # MongoDB initialization script
-│   └── .env
 └── docs/                        # Documentation
 ```
 
@@ -101,54 +99,17 @@ ANALYSIS_ENGINE_URL=http://analysis-engine:8000
 - Root `.env`: Used for Docker containers
 - `my-app/.env.local`: Used by Next.js development server (has priority over root)
 
-## Step 3: Start MongoDB Container
+## Step 3: Start the Full Stack
 
-Start a MongoDB container with Docker:
-
-```bash
-docker run --rm -d \
-  --name peekaboo-mongodb \
-  -p 27017:27017 \
-  -e MONGO_INITDB_ROOT_USERNAME=admin \
-  -e MONGO_INITDB_ROOT_PASSWORD=strongpassword123 \
-  -e MONGO_INITDB_DATABASE=peekaboo \
-  mongo:7
-```
-
-Verify MongoDB is running:
-```bash
-docker ps
-```
-
-You should see `peekaboo-mongodb` in the list with port `27017` exposed.
-
-### Test MongoDB Connection
+From the repository root, start the full application and database stack:
 
 ```bash
-docker exec peekaboo-mongodb mongosh -u admin -p strongpassword123 --authenticationDatabase admin peekaboo --quiet --eval "db.getCollectionNames()"
+docker compose up --build
 ```
 
-## Step 4: Initialize MongoDB Collections
+This starts both the `web` and `mongodb` services. The root compose file mounts `database/init/` into MongoDB, so the initialization script runs automatically on first startup.
 
-Copy the initialization script to the container:
-```bash
-docker cp database/init/01-init.js peekaboo-mongodb:/tmp/init.js
-```
-
-Run the initialization script:
-```bash
-docker exec peekaboo-mongodb mongosh -u admin -p strongpassword123 --authenticationDatabase admin /tmp/init.js
-```
-
-Verify collections were created:
-```bash
-docker exec peekaboo-mongodb mongosh -u admin -p strongpassword123 --authenticationDatabase admin peekaboo --quiet --eval "db.getCollectionNames()"
-```
-
-Expected output:
-```
-[ 'credentials', 'jobs', 'users', 'artifacts', 'reports' ]
-```
+Open `http://localhost:3000`.
 
 ## Step 5: Install Application Dependencies
 
@@ -233,8 +194,8 @@ The app creates a default admin account on first load:
 
 **Cause**: MongoDB connection failed
 **Solution**:
-1. Check MongoDB container is running: `docker ps`
-2. Verify `.env.local` has correct credentials
+1. Check the Docker Compose stack is running: `docker compose ps`
+2. Verify the root `.env` file has correct credentials
 3. Test connection: `docker exec peekaboo-mongodb mongosh -u admin -p strongpassword123 --authenticationDatabase admin peekaboo --quiet --eval "db.adminCommand('ping').ok"`
 
 ### Issue: "Authentication failed" Error
@@ -242,11 +203,11 @@ The app creates a default admin account on first load:
 **Cause**: Password contains special characters or credentials mismatch
 **Solution**:
 1. Use only alphanumeric characters in passwords
-2. Ensure both `.env` and `.env.local` have matching credentials
-3. Restart MongoDB: 
+2. Ensure `.env` has the correct MongoDB credentials
+3. Restart the stack from the root compose file:
    ```bash
-   docker stop peekaboo-mongodb
-   docker run --rm -d --name peekaboo-mongodb -p 27017:27017 -e MONGO_INITDB_ROOT_USERNAME=admin -e MONGO_INITDB_ROOT_PASSWORD=strongpassword123 -e MONGO_INITDB_DATABASE=peekaboo mongo:7
+   docker compose down
+   docker compose up --build
    ```
 
 ### Issue: Port 3000 Already in Use
@@ -263,12 +224,14 @@ taskkill /PID <PID> /F
 
 ### Issue: Collections Not Created
 
-**Cause**: Initialization script didn't run
+**Cause**: Initialization script didn't run or MongoDB volume was not empty during first startup
 **Solution**:
 ```bash
-# Run initialization manually
-docker exec peekaboo-mongodb mongosh -u admin -p strongpassword123 --authenticationDatabase admin /tmp/init.js
+docker compose down -v
+docker compose up --build
 ```
+
+If you need a fresh database, remove the MongoDB data volume before restarting.
 
 ## Production Deployment
 
