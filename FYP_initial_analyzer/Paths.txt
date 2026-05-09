@@ -1,1 +1,0 @@
-DIE CLI and GUI= Tools/die_linux_portable/
