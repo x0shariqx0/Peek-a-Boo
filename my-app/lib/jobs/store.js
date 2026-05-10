@@ -1,17 +1,7 @@
-import { promises as fs } from "fs";
-import path from "path";
 import crypto from "crypto";
 import http from "http";
 import https from "https";
 import { getCollection, getGridFSBucket } from "@/lib/database/mongodb";
-
-const uploadsDir = path.join(process.cwd(), "uploads");
-const outputsDir = path.join(process.cwd(), "outputs");
-
-async function ensureArtifactPaths() {
-  await fs.mkdir(uploadsDir, { recursive: true });
-  await fs.mkdir(outputsDir, { recursive: true });
-}
 
 async function jobsCollection() {
   return getCollection("jobs");
