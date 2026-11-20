@@ -12,15 +12,147 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ==========================================================================
+   Light Mode Theme Engine (Activated when <html class="light"> is applied)
+   ========================================================================== */
+
+html.light {
+  color-scheme: light;
+}
+
+html.light body {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+html.light main {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+/* Sidebar Navigation */
+html.light aside {
+  background: linear-gradient(to bottom, #ffffff, #f1f5f9) !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+html.light aside h1 {
+  color: #0f172a !important;
+}
+
+html.light aside a {
+  border-color: #e2e8f0 !important;
+  color: #334155 !important;
+}
+
+html.light aside a:hover {
+  background-color: rgba(220, 38, 38, 0.08) !important;
+  border-color: #dc2626 !important;
+  color: #dc2626 !important;
+}
+
+/* Main Section Content Area */
+html.light section {
+  background: linear-gradient(to bottom, #f8fafc, #ffffff) !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+/* Dashboard Cards, Grids & Containers */
+html.light .rounded-xl,
+html.light .rounded-lg {
+  border-color: #e2e8f0 !important;
+}
+
+html.light .bg-black,
+html.light .bg-zinc-950,
+html.light .bg-zinc-900,
+html.light .bg-zinc-900\/60,
+html.light [class*="from-zinc-950"],
+html.light [class*="from-zinc-900"],
+html.light [class*="from-black"] {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.04) !important;
+}
+
+html.light [class*="to-black"],
+html.light [class*="to-zinc-900"],
+html.light [class*="to-zinc-950"] {
+  --tw-gradient-to: #f8fafc !important;
+}
+
+html.light .border-zinc-800,
+html.light .border-zinc-900 {
+  border-color: #e2e8f0 !important;
+}
+
+/* Typography & Headings */
+html.light h1,
+html.light h2,
+html.light h3,
+html.light h4 {
+  color: #0f172a !important;
+}
+
+html.light .text-zinc-100,
+html.light .text-zinc-200,
+html.light .text-zinc-300,
+html.light .text-gray-200,
+html.light .text-gray-300,
+html.light .text-white {
+  color: #0f172a !important;
+}
+
+html.light .text-zinc-400,
+html.light .text-zinc-500,
+html.light .text-gray-400 {
+  color: #64748b !important;
+}
+
+/* Data Tables */
+html.light table thead {
+  background-color: #f1f5f9 !important;
+  color: #334155 !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light table tbody tr {
+  color: #0f172a !important;
+  border-color: #f1f5f9 !important;
+}
+
+html.light table tbody tr:hover {
+  background-color: #f8fafc !important;
+}
+
+/* Input Fields & Forms */
+html.light input,
+html.light textarea,
+html.light select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light input:focus,
+html.light textarea:focus,
+html.light select:focus {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2) !important;
+}
+
+/* Execution Terminal Logs: Retains dark console contrast for readability */
+html.light .font-mono.bg-zinc-950,
+html.light div:has(> .font-mono) > .bg-zinc-950 {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
 }

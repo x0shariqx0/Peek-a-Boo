@@ -1,7 +1,16 @@
-import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { AUTH_COOKIE_NAME, hashPassword, verifyJwt, verifyPassword } from "@/lib/auth/index";
+import {
+  AUTH_COOKIE_NAME,
+  hashPassword,
+  verifyJwt,
+  verifyPassword,
+} from "@/lib/auth/index";
+import { revokeAllUserSessions } from "@/lib/auth/sessions";
+import { extractClientInfo, logAuditEvent } from "@/lib/security/audit-logger";
 import { findUserById, updateUserPassword } from "@/lib/users/store";
+import { apiError, apiSuccess } from "@/lib/api/response";
+import { validateJson } from "@/lib/api/validation";
+import { updatePasswordSchema } from "@/lib/api/schemas";
 
 export const runtime = "nodejs";
 
@@ -19,61 +28,65 @@ async function getAuthPayload() {
 }
 
 export async function PATCH(request) {
+  const { ipAddress, userAgent } = extractClientInfo(request);
+
+  const payload = await getAuthPayload();
+  if (!payload) {
+    return apiError("Unauthorized.", 401, "UNAUTHORIZED");
+  }
+
+  const validation = await validateJson(request, updatePasswordSchema);
+  if (!validation.success) {
+    return validation.response;
+  }
+
+  const { currentPassword, newPassword } = validation.data;
+
   try {
-    const payload = await getAuthPayload();
-    if (!payload) {
-      return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
-    }
-
-    const body = await request.json();
-    const currentPassword = body?.currentPassword || "";
-    const newPassword = body?.newPassword || "";
-    const confirmPassword = body?.confirmPassword || "";
-
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      return NextResponse.json(
-        { message: "All password fields are required." },
-        { status: 400 }
-      );
-    }
-
-    if (newPassword.length < 8) {
-      return NextResponse.json(
-        { message: "Password must be at least 8 characters." },
-        { status: 400 }
-      );
-    }
-
-    if (newPassword !== confirmPassword) {
-      return NextResponse.json(
-        { message: "Passwords do not match." },
-        { status: 400 }
-      );
-    }
-
     const user = await findUserById(payload.sub);
     if (!user) {
-      return NextResponse.json({ message: "User not found." }, { status: 404 });
+      return apiError("User not found.", 404, "NOT_FOUND");
     }
 
     if (!verifyPassword(currentPassword, user.passwordHash)) {
-      return NextResponse.json(
-        { message: "Current password is incorrect." },
-        { status: 401 }
-      );
+      await logAuditEvent({
+        action: "PASSWORD_CHANGE_FAILED",
+        userId: user.id,
+        ipAddress,
+        userAgent,
+        status: "FAILURE",
+        details: { reason: "INCORRECT_CURRENT_PASSWORD" },
+      });
+      return apiError("Current password is incorrect.", 401, "INVALID_CREDENTIALS");
     }
 
-    const updated = await updateUserPassword(user.id, hashPassword(newPassword));
-    if (!updated) {
-      return NextResponse.json({ message: "User not found." }, { status: 404 });
-    }
-
-    return NextResponse.json({ message: "Password updated." });
-  } catch {
-    return NextResponse.json(
-      { message: "Invalid request payload." },
-      { status: 400 }
+    const updated = await updateUserPassword(
+      user.id,
+      hashPassword(newPassword)
     );
+
+    if (!updated) {
+      return apiError("User not found.", 404, "NOT_FOUND");
+    }
+
+    // Invalidate all existing sessions upon password change
+    try {
+      await revokeAllUserSessions(user.id);
+    } catch {
+      // Non-blocking
+    }
+
+    await logAuditEvent({
+      action: "PASSWORD_CHANGE_SUCCESS",
+      userId: user.id,
+      ipAddress,
+      userAgent,
+      status: "SUCCESS",
+      details: { email: user.email },
+    });
+
+    return apiSuccess({ message: "Password updated successfully." });
+  } catch {
+    return apiError("Failed to update password.", 500, "INTERNAL_SERVER_ERROR");
   }
 }
-

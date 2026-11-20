@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 
 export default function ProfileSettingsPage() {
   const [fullName, setFullName] = useState("");
@@ -15,23 +16,28 @@ export default function ProfileSettingsPage() {
 
     const loadProfile = async () => {
       try {
-        const response = await fetch("/api/account/profile");
+        const response = await fetch("/api/account/profile", {
+          cache: "no-store",
+        });
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(data?.message || "Failed to load profile.");
+          throw new Error(data?.error?.message || data?.message || "Failed to load profile.");
         }
 
         if (isMounted) {
-          setFullName(data?.user?.fullName || "");
-          setEmail(data?.user?.email || "");
+          const user = data?.user || data?.data?.user;
+          setFullName(user?.fullName || "");
+          setEmail(user?.email || "");
         }
       } catch (error) {
         if (isMounted) {
+          const errorMsg = error.message || "Unable to load profile.";
           setStatus({
             type: "error",
-            message: error.message || "Unable to load profile.",
+            message: errorMsg,
           });
+          toast.error(errorMsg);
         }
       } finally {
         if (isMounted) {
@@ -61,14 +67,17 @@ export default function ProfileSettingsPage() {
 
       const data = await response.json();
       if (!response.ok) {
-        throw new Error(data?.message || "Failed to update profile.");
+        throw new Error(data?.error?.message || data?.message || "Failed to update profile.");
       }
 
-      setStatus({ type: "success", message: "Profile updated." });
+      toast.success("Profile updated successfully!");
+      setStatus({ type: "success", message: "Profile updated successfully." });
     } catch (error) {
+      const errorMsg = error.message || "Profile update failed.";
+      toast.error(errorMsg);
       setStatus({
         type: "error",
-        message: error.message || "Profile update failed.",
+        message: errorMsg,
       });
     } finally {
       setIsSaving(false);
@@ -89,7 +98,7 @@ export default function ProfileSettingsPage() {
         </p>
       </div>
 
-      <div className="max-w-2xl rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-6">
+      <div className="max-w-2xl rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-6 shadow-xl">
         {isLoading ? (
           <p className="text-sm text-gray-400">Loading profile...</p>
         ) : (
@@ -103,7 +112,7 @@ export default function ProfileSettingsPage() {
                 value={fullName}
                 onChange={(event) => setFullName(event.target.value)}
                 required
-                className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded"
+                className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
               />
             </div>
 
@@ -114,7 +123,7 @@ export default function ProfileSettingsPage() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 required
-                className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded"
+                className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
               />
             </div>
 
@@ -134,13 +143,13 @@ export default function ProfileSettingsPage() {
               <button
                 type="submit"
                 disabled={isSaving}
-                className="rounded bg-red-600 px-5 py-2 text-sm font-medium hover:bg-red-700 disabled:opacity-60"
+                className="rounded bg-red-600 px-5 py-2 text-sm font-medium hover:bg-red-700 disabled:opacity-60 transition-colors cursor-pointer"
               >
                 {isSaving ? "Saving..." : "Save Changes"}
               </button>
               <Link
                 href="/dashboard/settings"
-                className="rounded border border-red-600 px-5 py-2 text-sm hover:bg-red-600/10"
+                className="rounded border border-red-600 px-5 py-2 text-sm hover:bg-red-600/10 transition-colors"
               >
                 Back to settings
               </Link>
@@ -151,4 +160,3 @@ export default function ProfileSettingsPage() {
     </div>
   );
 }
-

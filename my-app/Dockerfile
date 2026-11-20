@@ -1,4 +1,4 @@
-ARG NODE_VERSION=24.13.0-slim
+ARG NODE_VERSION=20-slim
 
 FROM node:${NODE_VERSION} AS dependencies
 
@@ -6,17 +6,14 @@ WORKDIR /app
 
 COPY package.json yarn.lock* package-lock.json* pnpm-lock.yaml* .npmrc* ./
 
-RUN --mount=type=cache,target=/root/.npm \
-    --mount=type=cache,target=/usr/local/share/.cache/yarn \
-    --mount=type=cache,target=/root/.local/share/pnpm/store \
-  if [ -f package-lock.json ]; then \
-    npm ci --no-audit --no-fund; \
+RUN if [ -f package-lock.json ]; then \
+    npm ci --include=dev --no-audit --no-fund; \
   elif [ -f yarn.lock ]; then \
-    corepack enable yarn && yarn install --frozen-lockfile --production=false; \
+    corepack enable yarn && yarn install --frozen-lockfile; \
   elif [ -f pnpm-lock.yaml ]; then \
     corepack enable pnpm && pnpm install --frozen-lockfile; \
   else \
-    echo "No lockfile found." && exit 1; \
+    npm install; \
   fi
 
 FROM node:${NODE_VERSION} AS builder
@@ -24,9 +21,9 @@ FROM node:${NODE_VERSION} AS builder
 WORKDIR /app
 
 COPY --from=dependencies /app/node_modules ./node_modules
-
 COPY . .
 
+ENV PATH="/app/node_modules/.bin:$PATH"
 ENV NODE_ENV=production
 
 RUN if [ -f package-lock.json ]; then \
@@ -36,7 +33,7 @@ RUN if [ -f package-lock.json ]; then \
   elif [ -f pnpm-lock.yaml ]; then \
     corepack enable pnpm && pnpm build; \
   else \
-    echo "No lockfile found." && exit 1; \
+    npm run build; \
   fi
 
 FROM node:${NODE_VERSION} AS runner
@@ -58,5 +55,8 @@ COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 USER node
 
 EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://localhost:3000/api/health').then(r => process.exit(r.status === 200 || r.status === 503 ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "server.js"]

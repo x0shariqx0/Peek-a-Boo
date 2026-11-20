@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -25,13 +26,17 @@ export default function LoginPage() {
 
       const data = await response.json();
       if (!response.ok) {
-        setError(data?.message || "Login failed.");
+        const errorMsg = data?.error?.message || data?.message || "Login failed.";
+        setError(errorMsg);
+        toast.error(errorMsg);
         return;
       }
 
+      toast.success("Welcome back! Redirecting...");
       router.replace("/dashboard");
     } catch {
       setError("Network error. Please try again.");
+      toast.error("Network error. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -39,7 +44,7 @@ export default function LoginPage() {
 
   return (
     <main className="min-h-screen bg-black text-white flex items-center justify-center">
-      <div className="w-full max-w-md border border-red-600 rounded-lg p-8 bg-gradient-to-b from-black to-zinc-900">
+      <div className="w-full max-w-md border border-red-600 rounded-lg p-8 bg-gradient-to-b from-black to-zinc-900 shadow-2xl">
         <div className="mb-8">
           <h1 className="text-2xl font-bold tracking-wide">
             <span className="text-red-600">Login</span>
@@ -56,47 +61,44 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded"
+              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
             />
           </div>
 
           <div>
-            <label className="block text-sm text-gray-300 mb-1">
-              Password
-            </label>
+            <label className="block text-sm text-gray-300 mb-1">Password</label>
             <input
               type="password"
-              placeholder="********"
+              placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded"
+              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
             />
           </div>
 
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {error ? (
+            <div className="rounded border border-red-800 bg-red-950/40 p-2.5 text-xs text-red-300">
+              {error}
+            </div>
+          ) : null}
 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full bg-red-600 hover:bg-red-700 disabled:opacity-60 py-2 rounded font-medium"
+            className="w-full bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-medium py-2 rounded transition-colors cursor-pointer"
           >
-            {isSubmitting ? "Authenticating..." : "Authenticate"}
+            {isSubmitting ? "Authenticating..." : "Sign In"}
           </button>
         </form>
 
-        <p className="mt-4 text-sm text-gray-400 text-center">
+        <p className="text-xs text-gray-400 mt-6 text-center">
           Need an account?{" "}
-          <Link className="text-red-500 hover:underline" href="/register">
-            Register
+          <Link href="/register" className="text-red-400 hover:underline">
+            Register here
           </Link>
         </p>
-
-        <div className="mt-6 text-xs text-gray-500 text-center">
-          Final Year Project | Secure Binary Framework
-        </div>
       </div>
     </main>
   );
 }
-

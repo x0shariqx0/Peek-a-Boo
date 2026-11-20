@@ -17,6 +17,25 @@ my-app/data/jobs.json
 my-app/uploads/
 my-app/outputs/
 
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.pytest_cache/
+
+# C++ / CMake build outputs
+build/
+CMakeFiles/
+CMakeCache.txt
+*.obj
+*.pdb
+
 # Logs and OS files
 *.log
 .DS_Store
+Thumbs.db

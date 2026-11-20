@@ -1,68 +1,103 @@
-import { NextResponse } from "next/server";
 import {
   AUTH_COOKIE_NAME,
+  REFRESH_COOKIE_NAME,
   getAuthCookieOptions,
+  getRefreshCookieOptions,
   signJwt,
+  signRefreshToken,
   verifyPassword,
 } from "@/lib/auth/index";
+import { createSessionRecord } from "@/lib/auth/sessions";
 import { enforceRateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
+import { extractClientInfo, logAuditEvent } from "@/lib/security/audit-logger";
 import { findUserByEmail } from "@/lib/users/store";
+import { apiError, apiSuccess } from "@/lib/api/response";
+import { validateJson } from "@/lib/api/validation";
+import { loginSchema } from "@/lib/api/schemas";
 
 export const runtime = "nodejs";
 
 export async function POST(request) {
+  const { ipAddress, userAgent } = extractClientInfo(request);
+
   const rateLimit = enforceRateLimit(request, "auth:login", {
     maxAttempts: 10,
     windowMs: 10 * 60 * 1000,
   });
 
   if (rateLimit.limited) {
-    return NextResponse.json(
-      {
-        message:
-          "Too many login attempts from this network. Please try again later.",
-      },
-      { status: 429, headers: rateLimitHeaders(rateLimit) }
+    await logAuditEvent({
+      action: "AUTH_LOGIN_BLOCKED",
+      ipAddress,
+      userAgent,
+      status: "WARNING",
+      details: { reason: "RATE_LIMITED" },
+    });
+
+    return apiError(
+      "Too many login attempts from this network. Please try again later.",
+      429,
+      "RATE_LIMITED",
+      null,
+      {},
+      rateLimitHeaders(rateLimit)
     );
   }
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { message: "Invalid request payload." },
-      { status: 400 }
-    );
+  const validation = await validateJson(request, loginSchema);
+  if (!validation.success) {
+    return validation.response;
   }
 
+  const { email, password } = validation.data;
+
   try {
-    const email = body?.email?.trim() || "";
-    const password = body?.password || "";
-
-    if (!email || !password) {
-      return NextResponse.json(
-        { message: "Email and password are required." },
-        { status: 400 }
-      );
-    }
-
     const user = await findUserByEmail(email);
     if (!user || !verifyPassword(password, user.passwordHash)) {
-      return NextResponse.json(
-        { message: "Invalid email or password." },
-        { status: 401 }
-      );
+      await logAuditEvent({
+        action: "AUTH_LOGIN_FAILED",
+        ipAddress,
+        userAgent,
+        status: "FAILURE",
+        details: { emailAttempted: email, reason: "INVALID_CREDENTIALS" },
+      });
+      return apiError("Invalid email or password.", 401, "INVALID_CREDENTIALS");
     }
 
-    const token = signJwt({
+    const accessToken = signJwt({
       sub: user.id,
       email: user.email,
       fullName: user.fullName,
       role: user.role,
     });
 
-    const response = NextResponse.json({
+    const { token: refreshToken, jti, exp } = signRefreshToken({
+      sub: user.id,
+      role: user.role,
+    });
+
+    try {
+      await createSessionRecord({
+        jti,
+        userId: user.id,
+        ipAddress,
+        userAgent,
+        expiresAt: exp,
+      });
+    } catch {
+      // Non-blocking in case of ephemeral DB setup
+    }
+
+    await logAuditEvent({
+      action: "AUTH_LOGIN_SUCCESS",
+      userId: user.id,
+      ipAddress,
+      userAgent,
+      status: "SUCCESS",
+      details: { email: user.email, role: user.role },
+    });
+
+    const response = apiSuccess({
       user: {
         id: user.id,
         fullName: user.fullName,
@@ -71,13 +106,10 @@ export async function POST(request) {
       },
     });
 
-    response.cookies.set(AUTH_COOKIE_NAME, token, getAuthCookieOptions());
+    response.cookies.set(AUTH_COOKIE_NAME, accessToken, getAuthCookieOptions());
+    response.cookies.set(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
     return response;
   } catch {
-    return NextResponse.json(
-      { message: "Failed to complete login." },
-      { status: 500 }
-    );
+    return apiError("Failed to complete login.", 500, "INTERNAL_SERVER_ERROR");
   }
 }
-

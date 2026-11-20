@@ -17,13 +17,13 @@ export default async function DashboardLayout({ children }) {
   }
 
   return (
-    <main className="min-h-screen bg-black text-white">
+    <main className="min-h-screen bg-slate-50 text-zinc-900 dark:bg-black dark:text-white transition-colors duration-200">
       <div className="mx-auto flex min-h-screen max-w-7xl">
         <DashboardNav
           fullName={payload.fullName || ""}
           role={payload.role === "admin" ? "admin" : "user"}
         />
-        <section className="flex-1 border-l border-red-600/30 bg-gradient-to-b from-zinc-950 to-black">
+        <section className="flex-1 border-l border-red-600/30 bg-gradient-to-b from-slate-100 to-white dark:from-zinc-950 dark:to-black transition-colors duration-200">
           {children}
         </section>
       </div>

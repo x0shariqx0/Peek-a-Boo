@@ -1,23 +1,24 @@
 import { NextResponse } from "next/server";
 import { findJobByIdForUser, getReportForJob } from "@/lib/jobs/store";
 import { getSessionUser } from "@/lib/session/index";
+import { apiError } from "@/lib/api/response";
 
 export const runtime = "nodejs";
 
 export async function GET(request, { params }) {
   const user = await getSessionUser();
   if (!user) {
-    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+    return apiError("Unauthorized.", 401, "UNAUTHORIZED");
   }
 
   const { id } = await params;
   const job = await findJobByIdForUser(id, user.id);
   if (!job) {
-    return NextResponse.json({ message: "Job not found." }, { status: 404 });
+    return apiError("Job not found.", 404, "NOT_FOUND");
   }
 
   if (!job.reportId) {
-    return NextResponse.json({ message: "Report not available yet." }, { status: 404 });
+    return apiError("Report not available yet.", 404, "REPORT_NOT_FOUND");
   }
 
   const url = new URL(request.url);
@@ -32,6 +33,6 @@ export async function GET(request, { params }) {
     return NextResponse.json(report, { headers });
   } catch (error) {
     console.error(`Failed to fetch report for job ${id}:`, error);
-    return NextResponse.json({ message: "Failed to fetch report." }, { status: 500 });
+    return apiError("Failed to fetch report.", 500, "INTERNAL_SERVER_ERROR");
   }
 }

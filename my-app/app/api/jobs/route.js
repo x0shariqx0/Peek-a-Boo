@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { NextResponse } from "next/server";
 import {
   createJob,
   listJobsByUser,
@@ -8,6 +7,7 @@ import {
   runRealAnalysis,
 } from "@/lib/jobs/store";
 import { getSessionUser } from "@/lib/session/index";
+import { apiError, apiSuccess } from "@/lib/api/response";
 
 export const runtime = "nodejs";
 
@@ -16,17 +16,17 @@ const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 export async function GET() {
   const user = await getSessionUser();
   if (!user) {
-    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+    return apiError("Unauthorized.", 401, "UNAUTHORIZED");
   }
 
   const jobs = await listJobsByUser(user.id);
-  return NextResponse.json({ jobs: jobs.map(toPublicJob) });
+  return apiSuccess({ jobs: jobs.map(toPublicJob) });
 }
 
 export async function POST(request) {
   const user = await getSessionUser();
   if (!user) {
-    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+    return apiError("Unauthorized.", 401, "UNAUTHORIZED");
   }
 
   try {
@@ -34,25 +34,24 @@ export async function POST(request) {
     const file = formData.get("binary");
 
     if (!file || typeof file.arrayBuffer !== "function") {
-      return NextResponse.json(
-        { message: "Binary file is required." },
-        { status: 400 }
-      );
+      return apiError("Binary file is required.", 400, "MISSING_BINARY");
     }
 
     const fileName = (file.name || "").trim();
     const lowerName = fileName.toLowerCase();
     if (!lowerName.endsWith(".exe") && !lowerName.endsWith(".dll")) {
-      return NextResponse.json(
-        { message: "Only .exe and .dll PE binaries are supported." },
-        { status: 400 }
+      return apiError(
+        "Only .exe and .dll PE binaries are supported.",
+        400,
+        "INVALID_FILE_TYPE"
       );
     }
 
     if (!file.size || file.size > MAX_FILE_SIZE_BYTES) {
-      return NextResponse.json(
-        { message: "File size exceeds 20MB limit." },
-        { status: 400 }
+      return apiError(
+        "File size exceeds 20MB limit.",
+        400,
+        "FILE_TOO_LARGE"
       );
     }
 
@@ -71,13 +70,14 @@ export async function POST(request) {
     // Start analysis in background (do not await)
     runRealAnalysis(jobId, user.id, buffer, fileName).catch(console.error);
 
-    return NextResponse.json({ job: toPublicJob(job) }, { status: 201 });
+    return apiSuccess({ job: toPublicJob(job) }, 201);
   } catch (error) {
-    console.error('Failed to create analysis job:', error);
-    return NextResponse.json(
-      { message: "Failed to create analysis job.", error: error.message },
-      { status: 500 }
+    console.error("Failed to create analysis job:", error);
+    return apiError(
+      "Failed to create analysis job.",
+      500,
+      "INTERNAL_SERVER_ERROR",
+      error instanceof Error ? error.message : null
     );
   }
 }
-

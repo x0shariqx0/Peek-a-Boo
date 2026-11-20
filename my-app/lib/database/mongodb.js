@@ -2,7 +2,7 @@ import { MongoClient, GridFSBucket } from "mongodb";
 
 const DEFAULT_DB_NAME = "peekaboo";
 const DEFAULT_DEV_URI =
-  "mongodb://admin:change_me_strong_password@localhost:27017/peekaboo?authSource=admin";
+  "mongodb://admin:admin@localhost:27017/peekaboo?authSource=admin";
 
 function resolveMongoUri() {
   const configuredUri = process.env.MONGODB_URI?.trim();
@@ -78,6 +78,22 @@ async function ensureIndexes(db) {
       db.collection("reports").createIndex(
         { artifactId: 1, version: 1 },
         { unique: true, name: "uniq_report_version" }
+      ),
+      db.collection("sessions").createIndex(
+        { jti: 1 },
+        { unique: true, name: "uniq_session_jti" }
+      ),
+      db.collection("sessions").createIndex(
+        { userId: 1, revoked: 1 },
+        { name: "sessions_by_user" }
+      ),
+      db.collection("audit_logs").createIndex(
+        { timestamp: -1 },
+        { name: "audit_logs_timestamp" }
+      ),
+      db.collection("audit_logs").createIndex(
+        { userId: 1, timestamp: -1 },
+        { name: "audit_logs_by_user" }
       ),
     ]);
   }

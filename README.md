@@ -70,13 +70,23 @@ Open your browser and navigate to:
 
 ---
 
-## 📚 Documentation
+## 📚 Documentation Portal
 
-For deeper technical details, please refer to the specific component documentation:
+For deep architectural details, setup guides, and presentation materials, explore the organized [Documentation Portal](./docs/README.md):
 
-- [Web Application Walkthrough](./docs/PROJECT_WALKTHROUGH.md)
-- [Container Architecture](./docs/CONTAINER_ARCHITECTURE.md)
-- [Analysis Engine Documentation](./FYP_initial_analyzer/docs/README.md)
+- 🎓 **FYP Presentation & Defense**:
+  - [Before & After Changes Transformation Report](./docs/presentation/BEFORE_AND_AFTER_CHANGES.md)
+  - [Defense & Viva Q&A Cheat Sheet](./docs/presentation/DEFENSE_QA_CHEAT_SHEET.md)
+- 🏗️ **Architecture & Design**:
+  - [Application Architecture Guide](./docs/architecture/APP_ARCHITECTURE.md)
+  - [Container & Docker Topology](./docs/architecture/CONTAINER_ARCHITECTURE.md)
+  - [Master Codebase Directory Map](./docs/architecture/PROJECT_DIRECTORY_MAP.md)
+- 💾 **Database & Storage**:
+  - [MongoDB & GridFS Storage Architecture](./docs/database/DATABASE_ARCHITECTURE.md)
+- 📖 **Guides & Walkthroughs**:
+  - [System Setup & Installation Guide](./docs/guides/SETUP_GUIDE.md)
+  - [User Journey & End-to-End Walkthrough](./docs/guides/PROJECT_WALKTHROUGH.md)
+  - [Analysis Engine Documentation](./FYP_initial_analyzer/docs/README.md)
 
 ---
 

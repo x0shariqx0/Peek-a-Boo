@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import {
   AUTH_COOKIE_NAME,
@@ -7,6 +6,9 @@ import {
   verifyJwt,
 } from "@/lib/auth/index";
 import { findUserById, updateUserProfile } from "@/lib/users/store";
+import { apiError, apiSuccess } from "@/lib/api/response";
+import { validateJson } from "@/lib/api/validation";
+import { updateProfileSchema } from "@/lib/api/schemas";
 
 export const runtime = "nodejs";
 
@@ -26,15 +28,15 @@ async function getAuthPayload() {
 export async function GET() {
   const payload = await getAuthPayload();
   if (!payload) {
-    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+    return apiError("Unauthorized.", 401, "UNAUTHORIZED");
   }
 
   const user = await findUserById(payload.sub);
   if (!user) {
-    return NextResponse.json({ message: "User not found." }, { status: 404 });
+    return apiError("User not found.", 404, "NOT_FOUND");
   }
 
-  return NextResponse.json({
+  return apiSuccess({
     user: {
       id: user.id,
       fullName: user.fullName,
@@ -45,44 +47,30 @@ export async function GET() {
 }
 
 export async function PATCH(request) {
+  const payload = await getAuthPayload();
+  if (!payload) {
+    return apiError("Unauthorized.", 401, "UNAUTHORIZED");
+  }
+
+  const validation = await validateJson(request, updateProfileSchema);
+  if (!validation.success) {
+    return validation.response;
+  }
+
+  const { fullName, email } = validation.data;
+
   try {
-    const payload = await getAuthPayload();
-    if (!payload) {
-      return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
-    }
-
-    const body = await request.json();
-    const fullName = body?.fullName?.trim() || "";
-    const email = body?.email?.trim() || "";
-
-    if (!fullName || !email) {
-      return NextResponse.json(
-        { message: "Full name and email are required." },
-        { status: 400 }
-      );
-    }
-
-    if (!email.includes("@") || email.length < 5) {
-      return NextResponse.json(
-        { message: "Please provide a valid email address." },
-        { status: 400 }
-      );
-    }
-
     const { user, error } = await updateUserProfile(payload.sub, {
       fullName,
       email,
     });
 
     if (error === "not_found") {
-      return NextResponse.json({ message: "User not found." }, { status: 404 });
+      return apiError("User not found.", 404, "NOT_FOUND");
     }
 
     if (error === "email_taken") {
-      return NextResponse.json(
-        { message: "Email already in use." },
-        { status: 409 }
-      );
+      return apiError("Email already in use.", 409, "EMAIL_TAKEN");
     }
 
     const token = signJwt({
@@ -92,7 +80,7 @@ export async function PATCH(request) {
       role: user.role,
     });
 
-    const response = NextResponse.json({
+    const response = apiSuccess({
       user: {
         id: user.id,
         fullName: user.fullName,
@@ -104,10 +92,6 @@ export async function PATCH(request) {
     response.cookies.set(AUTH_COOKIE_NAME, token, getAuthCookieOptions());
     return response;
   } catch {
-    return NextResponse.json(
-      { message: "Invalid request payload." },
-      { status: 400 }
-    );
+    return apiError("Failed to update profile.", 500, "INTERNAL_SERVER_ERROR");
   }
 }
-

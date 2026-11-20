@@ -59,64 +59,88 @@ export async function createJob({
 
 export async function listJobsByUser(userId) {
   const collection = await jobsCollection();
-  const docs = await collection
+  const jobs = await collection
     .find({ userId })
     .sort({ createdAt: -1 })
     .toArray();
-  return docs.map(toAppJob);
+
+  return jobs.map(toAppJob);
 }
 
 export async function listAllJobs() {
   const collection = await jobsCollection();
-  const docs = await collection.find({}).sort({ createdAt: -1 }).toArray();
-  return docs.map(toAppJob);
+  const jobs = await collection
+    .find({})
+    .sort({ createdAt: -1 })
+    .toArray();
+
+  return jobs.map(toAppJob);
 }
 
-export async function findJobByIdForUser(jobId, userId) {
+export async function findJobByIdForUser(id, userId) {
   const collection = await jobsCollection();
-  const doc = await collection.findOne({ id: jobId, userId });
-  return toAppJob(doc);
+  const job = await collection.findOne({ id, userId });
+  return toAppJob(job);
 }
 
-export async function saveInputFileForUser(userId, jobId, filename, buffer) {
+export async function saveInputFileForUser(userId, jobId, originalFilename, buffer) {
   const bucket = await getGridFSBucket();
-  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const uploadStream = bucket.openUploadStream(`${jobId}-${safeName}`, {
+  const uploadStream = bucket.openUploadStream(originalFilename, {
     metadata: {
-      jobId,
       userId,
-      type: 'input',
-      originalFilename: filename
-    }
+      jobId,
+      type: "input",
+      uploadedAt: new Date().toISOString(),
+    },
   });
-  
+
   await new Promise((resolve, reject) => {
-    uploadStream.on('finish', resolve);
-    uploadStream.on('error', reject);
+    uploadStream.on("finish", resolve);
+    uploadStream.on("error", reject);
     uploadStream.end(buffer);
   });
-  
+
   return uploadStream.id;
 }
 
-export async function saveReportForJob(userId, jobId, reportObj) {
+export async function saveOutputFileForJob(userId, jobId, outputFilename, buffer) {
   const bucket = await getGridFSBucket();
-  const uploadStream = bucket.openUploadStream(`${jobId}-report.json`, {
+  const uploadStream = bucket.openUploadStream(outputFilename, {
     metadata: {
-      jobId,
       userId,
-      type: 'report'
-    }
+      jobId,
+      type: "output",
+      savedAt: new Date().toISOString(),
+    },
   });
-  
-  const buffer = Buffer.from(JSON.stringify(reportObj, null, 2), "utf-8");
-  
+
   await new Promise((resolve, reject) => {
-    uploadStream.on('finish', resolve);
-    uploadStream.on('error', reject);
+    uploadStream.on("finish", resolve);
+    uploadStream.on("error", reject);
     uploadStream.end(buffer);
   });
-  
+
+  return uploadStream.id;
+}
+
+export async function saveReportForJob(userId, jobId, reportJson) {
+  const bucket = await getGridFSBucket();
+  const reportBuffer = Buffer.from(JSON.stringify(reportJson, null, 2), "utf-8");
+  const uploadStream = bucket.openUploadStream(`${jobId}-report.json`, {
+    metadata: {
+      userId,
+      jobId,
+      type: "report",
+      savedAt: new Date().toISOString(),
+    },
+  });
+
+  await new Promise((resolve, reject) => {
+    uploadStream.on("finish", resolve);
+    uploadStream.on("error", reject);
+    uploadStream.end(reportBuffer);
+  });
+
   return uploadStream.id;
 }
 
@@ -126,8 +150,8 @@ export async function getReportForJob(reportId) {
 
   const chunks = [];
   return new Promise((resolve, reject) => {
-    downloadStream.on('data', (chunk) => chunks.push(chunk));
-    downloadStream.on('end', () => {
+    downloadStream.on("data", (chunk) => chunks.push(chunk));
+    downloadStream.on("end", () => {
       try {
         const buffer = Buffer.concat(chunks);
         resolve(JSON.parse(buffer.toString("utf-8")));
@@ -135,7 +159,7 @@ export async function getReportForJob(reportId) {
         reject(e);
       }
     });
-    downloadStream.on('error', reject);
+    downloadStream.on("error", reject);
   });
 }
 
@@ -143,7 +167,7 @@ const MAX_ENGINE_RESPONSE_BYTES = 50 * 1024 * 1024; // 50 MB safety limit
 
 export async function runRealAnalysis(jobId, userId, buffer, filename) {
   const collection = await jobsCollection();
-  
+
   try {
     // 1. Mark as processing
     await collection.updateOne(
@@ -151,8 +175,101 @@ export async function runRealAnalysis(jobId, userId, buffer, filename) {
       { $set: { status: "processing", updatedAt: new Date().toISOString() } }
     );
 
-    // 2. Send to analysis engine
-    const engineUrl = process.env.ANALYSIS_ENGINE_URL || "http://analysis-engine:3002";
+    // Simulation Fallback: Allows testing the UI pipeline even if analysis Docker container is offline
+    if (process.env.JOB_SIMULATION_ENABLED === "true") {
+      console.log(`[Job ${jobId}] Simulation mode active. Generating report for ${filename}...`);
+      await new Promise((r) => setTimeout(r, 2500)); // 2.5s realistic processing pause
+
+      const md5 = crypto.createHash("md5").update(buffer).digest("hex");
+      const sha1 = crypto.createHash("sha1").update(buffer).digest("hex");
+      const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
+
+      const mockReport = {
+        meta: {
+          filename,
+          size_bytes: buffer.length,
+          generated_at: new Date().toISOString(),
+        },
+        stages: {
+          initial_analysis: {
+            pe_headers: {
+              hashes: { md5, sha1, sha256 },
+              file_header: {
+                machine_name: "AMD64 (x64 Windows)",
+                time_date_stamp_utc: new Date().toISOString(),
+              },
+              optional_header: {
+                subsystem_name: "Windows GUI",
+                address_of_entry_point: "0x140001000",
+                linker_version: "14.28",
+              },
+              security: {
+                aslr: true,
+                dep_nx: true,
+                seh: false,
+                cfg: true,
+                high_entropy_va: true,
+              },
+              sections: [
+                { name: ".text", virtual_address: "0x1000", virtual_size: 45056, raw_size: 45056, entropy: 6.42 },
+                { name: ".rdata", virtual_address: "0xc000", virtual_size: 16384, raw_size: 16384, entropy: 5.12 },
+                { name: ".data", virtual_address: "0x10000", virtual_size: 8192, raw_size: 4096, entropy: 2.85 },
+                { name: ".pdata", virtual_address: "0x12000", virtual_size: 4096, raw_size: 4096, entropy: 4.21 },
+              ],
+            },
+            capa: {
+              status: "success",
+              rules: {
+                "check for software breakpoints": { meta: { namespace: "anti-analysis/anti-debugging" } },
+                "allocate memory": { meta: { namespace: "memory" } },
+                "resolve function by hash": { meta: { namespace: "linking/runtime-linking" } },
+                "create process": { meta: { namespace: "host-interaction/process/create" } },
+                "contain obfuscated strings": { meta: { namespace: "anti-analysis/obfuscation" } },
+              },
+            },
+            die: {
+              status: "success",
+              detections: [
+                { type: "Compiler", name: "Microsoft Visual C/C++ (19.28.29913)" },
+                { type: "Linker", name: "Microsoft Linker (14.28.29913)" },
+                { type: "Format", name: "PE64 / Executable" },
+              ],
+            },
+            strings: {
+              interesting: {
+                urls: ["https://discord.com/api", "https://gateway.discord.gg"],
+                ips: ["127.0.0.1", "162.159.135.232"],
+                file_paths: ["C:\\Windows\\System32\\kernel32.dll", "C:\\Windows\\System32\\user32.dll"],
+                registry_keys: ["HKCU\\Software\\Discord"],
+                suspicious_apis: ["VirtualAlloc", "CreateProcessW", "WriteProcessMemory"],
+              },
+            },
+          },
+        },
+      };
+
+      const reportId = await saveReportForJob(userId, jobId, mockReport);
+      await collection.updateOne(
+        { id: jobId },
+        {
+          $set: {
+            status: "completed",
+            reportId,
+            updatedAt: new Date().toISOString(),
+          },
+        }
+      );
+      console.log(`[Job ${jobId}] Simulated analysis completed.`);
+      return;
+    }
+
+    // 2. Send to real analysis engine
+    const engineUrl =
+      process.env.ANALYSIS_ENGINE_URL ||
+      (process.env.NODE_ENV === "production"
+        ? "http://analysis-engine:3002"
+        : "http://localhost:3002");
+
     const base64Data = buffer.toString("base64");
     const payload = JSON.stringify({ binary_b64: base64Data, filename });
 
@@ -178,7 +295,13 @@ export async function runRealAnalysis(jobId, userId, buffer, filename) {
             totalBytes += chunk.length;
             if (totalBytes > MAX_ENGINE_RESPONSE_BYTES) {
               req.destroy();
-              return reject(new Error(`Analysis engine response exceeded ${MAX_ENGINE_RESPONSE_BYTES / (1024 * 1024)} MB limit`));
+              return reject(
+                new Error(
+                  `Analysis engine response exceeded ${
+                    MAX_ENGINE_RESPONSE_BYTES / (1024 * 1024)
+                  } MB limit`
+                )
+              );
             }
             data += chunk;
           });
@@ -188,8 +311,12 @@ export async function runRealAnalysis(jobId, userId, buffer, filename) {
             }
             try {
               resolve(JSON.parse(data));
-            } catch (err) {
-              reject(new Error(`Failed to parse JSON response from engine (${totalBytes} bytes received)`));
+            } catch {
+              reject(
+                new Error(
+                  `Failed to parse JSON response from engine (${totalBytes} bytes received)`
+                )
+              );
             }
           });
         }
@@ -211,25 +338,31 @@ export async function runRealAnalysis(jobId, userId, buffer, filename) {
     // 4. Update job to completed
     await collection.updateOne(
       { id: jobId },
-      { 
-        $set: { 
-          status: "completed", 
-          reportId: reportId,
-          updatedAt: new Date().toISOString() 
-        } 
+      {
+        $set: {
+          status: "completed",
+          reportId,
+          updatedAt: new Date().toISOString(),
+        },
       }
     );
     console.log(`[Job ${jobId}] Analysis completed successfully.`);
   } catch (error) {
     console.error(`[Job ${jobId}] Analysis failed:`, error);
+    let errorMsg = error.message || "Unknown error occurred during analysis.";
+    if (error.code === "ENOTFOUND" || error.code === "ECONNREFUSED") {
+      const targetUrl = process.env.ANALYSIS_ENGINE_URL || "http://localhost:3002";
+      errorMsg = `Analysis engine unreachable at ${targetUrl}. Ensure pe-analyzer container is running on port 3002, or set JOB_SIMULATION_ENABLED=true in .env to test without Docker.`;
+    }
+
     await collection.updateOne(
       { id: jobId },
-      { 
-        $set: { 
-          status: "failed", 
-          error: error.message || "Unknown error occurred during analysis.",
-          updatedAt: new Date().toISOString() 
-        } 
+      {
+        $set: {
+          status: "failed",
+          error: errorMsg,
+          updatedAt: new Date().toISOString(),
+        },
       }
     );
   }

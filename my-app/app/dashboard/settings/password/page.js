@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 
 export default function PasswordSettingsPage() {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -28,17 +29,20 @@ export default function PasswordSettingsPage() {
 
       const data = await response.json();
       if (!response.ok) {
-        throw new Error(data?.message || "Failed to update password.");
+        throw new Error(data?.error?.message || data?.message || "Failed to update password.");
       }
 
-      setStatus({ type: "success", message: "Password updated." });
+      toast.success("Password updated successfully!");
+      setStatus({ type: "success", message: "Password updated successfully." });
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (error) {
+      const errorMsg = error.message || "Password update failed.";
+      toast.error(errorMsg);
       setStatus({
         type: "error",
-        message: error.message || "Password update failed.",
+        message: errorMsg,
       });
     } finally {
       setIsSaving(false);
@@ -59,7 +63,7 @@ export default function PasswordSettingsPage() {
         </p>
       </div>
 
-      <div className="max-w-2xl rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-6">
+      <div className="max-w-2xl rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-6 shadow-xl">
         <form className="space-y-5" onSubmit={handleSubmit}>
           <div>
             <label className="block text-sm text-gray-300 mb-1">
@@ -70,7 +74,7 @@ export default function PasswordSettingsPage() {
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded"
+              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
             />
           </div>
 
@@ -83,7 +87,7 @@ export default function PasswordSettingsPage() {
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded"
+              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
             />
           </div>
 
@@ -96,7 +100,7 @@ export default function PasswordSettingsPage() {
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded"
+              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
             />
           </div>
 
@@ -116,13 +120,13 @@ export default function PasswordSettingsPage() {
             <button
               type="submit"
               disabled={isSaving}
-              className="rounded bg-red-600 px-5 py-2 text-sm font-medium hover:bg-red-700 disabled:opacity-60"
+              className="rounded bg-red-600 px-5 py-2 text-sm font-medium hover:bg-red-700 disabled:opacity-60 transition-colors cursor-pointer"
             >
               {isSaving ? "Saving..." : "Update Password"}
             </button>
             <Link
               href="/dashboard/settings"
-              className="rounded border border-red-600 px-5 py-2 text-sm hover:bg-red-600/10"
+              className="rounded border border-red-600 px-5 py-2 text-sm hover:bg-red-600/10 transition-colors"
             >
               Back to settings
             </Link>
@@ -132,4 +136,3 @@ export default function PasswordSettingsPage() {
     </div>
   );
 }
-

@@ -1,5 +1,5 @@
 {
-  "name": "my-app",
+  "name": "peekaboo-web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,13 +7,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "migrate:json-to-mongo": "node scripts/migrate-json-to-mongodb.mjs"
+    "test": "node --test tests/**/*.test.mjs"
   },
   "dependencies": {
     "mongodb": "^7.2.0",
     "next": "^16.2.4",
     "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react-dom": "19.2.3",
+    "sonner": "^2.0.8",
+    "swr": "^2.5.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

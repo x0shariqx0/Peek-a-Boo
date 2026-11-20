@@ -124,8 +124,76 @@ export function verifyJwt(token) {
 }
 
 export const AUTH_COOKIE_NAME = "auth_token";
+export const REFRESH_COOKIE_NAME = "refresh_token";
+export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60; // 15 minutes
+export const REFRESH_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+
+export function signRefreshToken(payload, ttlSeconds = REFRESH_TOKEN_TTL_SECONDS) {
+  const now = Math.floor(Date.now() / 1000);
+  const jti = crypto.randomUUID();
+  const header = { alg: JWT_ALG, typ: "Refresh" };
+  const body = { ...payload, jti, iat: now, exp: now + ttlSeconds };
+
+  const encodedHeader = base64UrlEncode(JSON.stringify(header));
+  const encodedBody = base64UrlEncode(JSON.stringify(body));
+  const signingInput = `${encodedHeader}.${encodedBody}`;
+  const signature = base64UrlEncode(signHmac(signingInput));
+
+  return { token: `${signingInput}.${signature}`, jti, exp: now + ttlSeconds };
+}
+
+export function verifyRefreshToken(token) {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) {
+      return null;
+    }
+
+    const [encodedHeader, encodedBody, encodedSignature] = parts;
+    const headerJson = base64UrlDecode(encodedHeader).toString("utf8");
+    const header = JSON.parse(headerJson);
+
+    if (header.alg !== JWT_ALG || header.typ !== "Refresh") {
+      return null;
+    }
+
+    const signingInput = `${encodedHeader}.${encodedBody}`;
+    const expectedSignature = signHmac(signingInput);
+    const receivedSignature = base64UrlDecode(encodedSignature);
+
+    if (expectedSignature.length !== receivedSignature.length) {
+      return null;
+    }
+
+    if (!crypto.timingSafeEqual(expectedSignature, receivedSignature)) {
+      return null;
+    }
+
+    const payloadJson = base64UrlDecode(encodedBody).toString("utf8");
+    const payload = JSON.parse(payloadJson);
+    const now = Math.floor(Date.now() / 1000);
+
+    if (typeof payload.exp !== "number" || payload.exp < now || !payload.jti) {
+      return null;
+    }
+
+    return payload;
+  } catch {
+    return null;
+  }
+}
 
 export function getAuthCookieOptions(maxAgeSeconds = TOKEN_TTL_SECONDS) {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/",
+    maxAge: maxAgeSeconds,
+  };
+}
+
+export function getRefreshCookieOptions(maxAgeSeconds = REFRESH_TOKEN_TTL_SECONDS) {
   return {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
 import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/auth/index";
+import { apiError, apiSuccess } from "@/lib/api/response";
 
 export const runtime = "nodejs";
 
@@ -9,15 +9,15 @@ export async function GET() {
   const token = cookieStore.get(AUTH_COOKIE_NAME)?.value;
 
   if (!token) {
-    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+    return apiError("Unauthorized.", 401, "UNAUTHORIZED");
   }
 
   const payload = verifyJwt(token);
   if (!payload) {
-    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+    return apiError("Unauthorized.", 401, "UNAUTHORIZED");
   }
 
-  return NextResponse.json({
+  return apiSuccess({
     user: {
       id: payload.sub,
       email: payload.email,
@@ -26,4 +26,3 @@ export async function GET() {
     },
   });
 }
-
