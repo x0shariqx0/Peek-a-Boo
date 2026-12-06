@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="mark-dark-title mark-dark-desc">
+  <title id="mark-dark-title">pkb-lift</title>
+  <desc id="mark-dark-desc">Shuriken blade lifting machine code into LLVM IR.</desc>
+  <g fill="none" stroke="none">
+    
+    <path fill="#E11D48" d="M36 8h24v8H36z" />
+    
+    
+    <path fill="#EEEFF2" d="M36 20h24v6H36zm0 10h16v6H36z" />
+    
+    
+    
+    <path fill="#EEEFF2" fill-rule="evenodd" d="M19 23c1.26 6.44 2.66 10.22 4.76 11.76L34.68 38.8c-6.44 1.26-10.22 2.66-11.76 4.76L19 54.4c-1.26-6.44-2.66-10.22-4.76-11.76L3.32 38.8c6.44-1.26 10.22-2.66 11.76-4.76L19 23zm0 13.16a2.52 2.52 0 1 0 0 5.04 2.52 2.52 0 0 0 0-5.04z" />
+  </g>
+</svg>

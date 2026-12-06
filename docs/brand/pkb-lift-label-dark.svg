@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 120" role="img" aria-labelledby="logo-dark-title logo-dark-desc">
+  <title id="logo-dark-title">pkb-lift</title>
+  <desc id="logo-dark-desc">Shuriken blade lifting machine code into LLVM IR.</desc>
+  <g fill="none" stroke="none">
+    
+    <g transform="translate(16, 20) scale(1.25)">
+      
+      <path fill="#E11D48" d="M36 8h24v8H36z" />
+      
+      
+      <path fill="#EEEFF2" d="M36 20h24v6H36zm0 10h16v6H36z" />
+      
+      
+      <path fill="#EEEFF2" fill-rule="evenodd" d="M19 23c1.26 6.44 2.66 10.22 4.76 11.76L34.68 38.8c-6.44 1.26-10.22 2.66-11.76 4.76L19 54.4c-1.26-6.44-2.66-10.22-4.76-11.76L3.32 38.8c6.44-1.26 10.22-2.66 11.76-4.76L19 23zm0 13.16a2.52 2.52 0 1 0 0 5.04 2.52 2.52 0 0 0 0-5.04z" />
+    </g>
+
+    
+    <g fill="#EEEFF2">
+      
+      <path d="M140 50h24v36h-16v16h-8V50zm8 8v20h8V58h-8z" />
+      
+      <path d="M172 36h8v22l12-8h9l-11 10 12 16h-9l-9-11v11h-8V36z" />
+      
+      <path d="M204 36h8v14h16v36h-24V36zm8 22v20h8V58h-8z" />
+      
+      <path d="M236 64h12v8h-12z" />
+      
+      <path d="M256 36h8v50h-8V36z" />
+      
+      <path d="M272 50h8v36h-8V50zm0-14h8v8h-8v-8z" />
+      
+      <path d="M288 36h12v8h-4v6h4v8h-4v28h-8V58h-4v-8h4v-6a8 8 0 0 1 0-8z" />
+      
+      <path d="M308 50h-4v-8h4V36h8v6h4v8h-4v28a4 4 0 0 0 4 4h2v8h-6a10 10 0 0 1-10-10V50z" />
+    </g>
+  </g>
+</svg>
