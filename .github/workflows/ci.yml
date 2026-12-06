@@ -52,9 +52,42 @@ jobs:
       - name: Build Standalone Next.js Application
         run: npm run build
 
+  engine-tests:
+    name: Analysis Engine Tests (pytest)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./FYP_initial_analyzer
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: './FYP_initial_analyzer/requirements.txt'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+
+      - name: Run pytest
+        # Tests that need clang-21 or a host-only sample skip themselves.
+        run: python -m pytest -q --junitxml=engine-tests.xml
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-tests
+          path: FYP_initial_analyzer/engine-tests.xml
+
   docker-build-check:
     name: Docker Build & Healthcheck Smoke Test
-    needs: code-quality-and-tests
+    needs: [code-quality-and-tests, engine-tests]
     runs-on: ubuntu-latest
 
     steps:
@@ -77,8 +110,13 @@ jobs:
 
       - name: Container Smoke Test (Health Endpoint)
         run: |
-          docker run -d --name test-web -p 3000:3000 peekaboo-web:test
-          sleep 5
+          # The app has no insecure fallbacks, so it needs a secret and a database URI to start.
+          # No database runs here: /api/health answers 503, which the check accepts.
+          docker run -d --name test-web -p 3000:3000 \
+            -e JWT_SECRET="$(openssl rand -hex 32)" \
+            -e MONGODB_URI="mongodb://127.0.0.1:27017/peekaboo" \
+            peekaboo-web:test
+          sleep 8
           docker ps
           # Container must answer HTTP request cleanly
           curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health | grep -E "^(200|503)$" || exit 1

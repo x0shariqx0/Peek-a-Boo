@@ -1,0 +1,198 @@
+name: Deploy
+
+# Continuous delivery (docs/DEPLOYMENT.md):
+#   1. publish: build the web and engine images and push them to GHCR
+#      (ghcr.io/<owner>/peekaboo-web, ghcr.io/<owner>/peekaboo-engine);
+#   2. deploy: copy the compose files to the VM over SSH, pull the new images
+#      and restart the stack. Data and secret volumes are kept.
+#
+# Runs on a version tag (git tag v1.0.0 && git push --tags) or by hand.
+# Repository secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+# Repository variables (optional): DEPLOY_PATH (default /opt/peekaboo),
+#   PKB_DOMAIN (enables HTTPS through Caddy on the first deploy)
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Also deploy to the VM (otherwise only publish the images)'
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Build and push images to GHCR
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      owner: ${{ steps.meta.outputs.owner }}
+      tag: ${{ steps.meta.outputs.tag }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Image owner and tag
+        id: meta
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Free disk space for the engine image
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the web image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./my-app
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/peekaboo-web:${{ steps.meta.outputs.tag }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/peekaboo-web:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+      - name: Build and push the engine image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./FYP_initial_analyzer
+          # The pkb-lift bundle; the Dockerfile verifies SHA256SUMS and runs the canary.
+          build-contexts: lifter=./lifter
+          build-args: |
+            WITH_COFF=1
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/peekaboo-engine:${{ steps.meta.outputs.tag }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/peekaboo-engine:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=engine
+          cache-to: type=gha,scope=engine,mode=max
+
+  deploy:
+    name: Deploy to the VM
+    needs: publish
+    if: github.event_name == 'push' || inputs.deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/peekaboo' }}
+      PKB_DOMAIN: ${{ vars.PKB_DOMAIN }}
+      OWNER: ${{ needs.publish.outputs.owner }}
+      TAG: ${{ needs.publish.outputs.tag }}
+      # Secrets reach the scripts as environment variables, never pasted into them.
+      SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check the deploy secrets
+        run: |
+          missing=""
+          [ -n "$HOST" ] || missing="$missing DEPLOY_HOST"
+          [ -n "$DEPLOY_USER" ] || missing="$missing DEPLOY_USER"
+          [ -n "$SSH_KEY" ] || missing="$missing DEPLOY_SSH_KEY"
+          [ -n "$KNOWN_HOSTS" ] || missing="$missing DEPLOY_KNOWN_HOSTS"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing (see docs/DEPLOYMENT.md)"
+            exit 1
+          fi
+
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          # Pinned host keys: the connection fails if the VM's key changes.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host vm\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking yes\n' \
+            "$HOST" "$DEPLOY_USER" > ~/.ssh/config
+
+      - name: Copy the deployment files
+        run: |
+          ssh vm "mkdir -p '$DEPLOY_PATH'"
+          rsync -az --relative \
+            docker-compose.yml scripts/init-secrets.sh database/init/ deploy/ \
+            "vm:$DEPLOY_PATH/"
+
+      - name: Write the server .env on the first deploy, then set the image tag
+        run: |
+          ssh vm "cd '$DEPLOY_PATH' && if [ ! -f .env ]; then
+              {
+                echo 'COMPOSE_FILE=docker-compose.yml:deploy/docker-compose.prod.yml'
+                echo 'PKB_REGISTRY_OWNER=$OWNER'
+                echo 'PKB_IMAGE_TAG=$TAG'
+                if [ -n '$PKB_DOMAIN' ]; then
+                  echo 'COMPOSE_PROFILES=https'
+                  echo 'PKB_DOMAIN=$PKB_DOMAIN'
+                  echo 'TRUSTED_PROXY_COUNT=1'
+                fi
+              } > .env && chmod 600 .env
+            fi
+            if grep -q '^PKB_IMAGE_TAG=' .env; then
+              sed -i 's/^PKB_IMAGE_TAG=.*/PKB_IMAGE_TAG=$TAG/' .env
+            else
+              echo 'PKB_IMAGE_TAG=$TAG' >> .env
+            fi"
+
+      - name: Pull the images and restart
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          # The job token can read this repository's packages; it is removed
+          # from the VM again right after the pull.
+          printf '%s' "$GHCR_TOKEN" | ssh vm "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+          ssh vm "cd '$DEPLOY_PATH' && docker compose pull; rc=\$?; docker logout ghcr.io; exit \$rc"
+          ssh vm "cd '$DEPLOY_PATH' && docker compose up -d --remove-orphans && docker image prune -f"
+
+      - name: Wait until web and engine are healthy
+        run: |
+          for i in $(seq 1 60); do
+            state=$(ssh vm "docker inspect -f '{{.State.Health.Status}}' peekaboo-web pe-analyzer" | tr '\n' ' ')
+            echo "web, engine: $state"
+            [ "$state" = "healthy healthy " ] && exit 0
+            sleep 5
+          done
+          ssh vm "cd '$DEPLOY_PATH' && docker compose ps && docker compose logs --tail 50 web analysis-engine"
+          exit 1
+
+      - name: Summary
+        run: |
+          {
+            echo "### Deployed \`$TAG\`"
+            echo "- Images: \`ghcr.io/$OWNER/peekaboo-web:$TAG\`, \`ghcr.io/$OWNER/peekaboo-engine:$TAG\`"
+            if [ -n "$PKB_DOMAIN" ]; then echo "- URL: https://$PKB_DOMAIN"; fi
+          } >> "$GITHUB_STEP_SUMMARY"

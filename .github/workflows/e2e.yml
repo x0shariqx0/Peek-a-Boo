@@ -1,0 +1,90 @@
+name: E2E (Selenium)
+
+# Builds the whole stack with docker compose, starts it on the runner and
+# drives it with Selenium in headless Chrome (tests/e2e). The engine image
+# installs LLVM 21, capa and Detect It Easy, so a cold run takes a while.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  schedule:
+    - cron: '0 3 * * *'        # nightly, 03:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  selenium:
+    name: Full stack + Selenium
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space for the images
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Start the stack
+        run: docker compose up -d
+
+      - name: Wait until web and engine are healthy
+        run: |
+          for i in $(seq 1 90); do
+            web=$(docker inspect -f '{{.State.Health.Status}}' peekaboo-web 2>/dev/null || true)
+            eng=$(docker inspect -f '{{.State.Health.Status}}' pe-analyzer 2>/dev/null || true)
+            echo "web=$web engine=$eng"
+            if [ "$web" = healthy ] && [ "$eng" = healthy ]; then exit 0; fi
+            sleep 5
+          done
+          docker compose ps
+          exit 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: './tests/e2e/requirements.txt'
+
+      - name: Install Selenium
+        run: pip install -r tests/e2e/requirements.txt
+
+      - name: Run Selenium tests
+        # Chrome is preinstalled on the runner; Selenium Manager fetches the
+        # matching chromedriver.
+        run: |
+          export PKB_ADMIN_PASSWORD="$(docker compose exec -T web cat /run/pkb/admin_password)"
+          echo "::add-mask::$PKB_ADMIN_PASSWORD"
+          python -m pytest tests/e2e -v --junitxml=tests/e2e/artifacts/e2e.xml
+        env:
+          PKB_URL: http://localhost:3000
+
+      - name: Collect container logs
+        if: failure()
+        run: mkdir -p tests/e2e/artifacts && docker compose logs --no-color > tests/e2e/artifacts/compose.log 2>&1 || true
+
+      - name: Upload screenshots, page sources and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: tests/e2e/artifacts/
+          if-no-files-found: ignore
+
+      - name: Stop the stack
+        # The runner is thrown away; -v only removes this run's volumes.
+        if: always()
+        run: docker compose down -v
