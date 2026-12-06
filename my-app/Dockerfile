@@ -7,13 +7,13 @@ WORKDIR /app
 COPY package.json yarn.lock* package-lock.json* pnpm-lock.yaml* .npmrc* ./
 
 RUN if [ -f package-lock.json ]; then \
-    npm ci --include=dev --no-audit --no-fund; \
+  npm ci --include=dev --no-audit --no-fund; \
   elif [ -f yarn.lock ]; then \
-    corepack enable yarn && yarn install --frozen-lockfile; \
+  corepack enable yarn && yarn install --frozen-lockfile; \
   elif [ -f pnpm-lock.yaml ]; then \
-    corepack enable pnpm && pnpm install --frozen-lockfile; \
+  corepack enable pnpm && pnpm install --frozen-lockfile; \
   else \
-    npm install; \
+  npm install; \
   fi
 
 FROM node:${NODE_VERSION} AS builder
@@ -27,13 +27,13 @@ ENV PATH="/app/node_modules/.bin:$PATH"
 ENV NODE_ENV=production
 
 RUN if [ -f package-lock.json ]; then \
-    npm run build; \
+  npm run build; \
   elif [ -f yarn.lock ]; then \
-    corepack enable yarn && yarn build; \
+  corepack enable yarn && yarn build; \
   elif [ -f pnpm-lock.yaml ]; then \
-    corepack enable pnpm && pnpm build; \
+  corepack enable pnpm && pnpm build; \
   else \
-    npm run build; \
+  npm run build; \
   fi
 
 FROM node:${NODE_VERSION} AS runner
