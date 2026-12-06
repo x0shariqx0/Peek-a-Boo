@@ -9,7 +9,7 @@ import {
 process.env.NODE_ENV = "test";
 
 describe("Security Audit Logger", () => {
-  it("should extract client IP and user-agent from headers", () => {
+  it("should use X-Forwarded-For only behind trusted proxies (S11)", () => {
     const headerMap = new Map([
       ["x-forwarded-for", "192.168.1.100, 10.0.0.1"],
       ["user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"],
@@ -20,9 +20,17 @@ describe("Security Audit Logger", () => {
       },
     };
 
-    const { ipAddress, userAgent } = extractClientInfo(mockRequest);
-    assert.equal(ipAddress, "192.168.1.100", "Must extract primary client IP");
-    assert.ok(userAgent.includes("Windows NT"), "Must extract user agent");
+    delete process.env.TRUSTED_PROXY_COUNT;
+    const untrusted = extractClientInfo(mockRequest);
+    assert.equal(untrusted.ipAddress, "direct", "Unverified XFF is not an address");
+    assert.equal(untrusted.forwardedFor, "192.168.1.100, 10.0.0.1", "Raw XFF is kept apart");
+    assert.ok(untrusted.userAgent.includes("Windows NT"), "Must extract user agent");
+
+    process.env.TRUSTED_PROXY_COUNT = "1";
+    const trusted = extractClientInfo(mockRequest);
+    delete process.env.TRUSTED_PROXY_COUNT;
+    assert.equal(trusted.ipAddress, "10.0.0.1", "The hop our one trusted proxy appended");
+    assert.equal(trusted.forwardedFor, undefined);
   });
 
   it("should fallback gracefully when IP and User-Agent headers are absent", () => {
@@ -33,7 +41,7 @@ describe("Security Audit Logger", () => {
     };
 
     const { ipAddress, userAgent } = extractClientInfo(emptyRequest);
-    assert.equal(ipAddress, "127.0.0.1");
+    assert.equal(ipAddress, "direct");
     assert.equal(userAgent, "unknown");
   });
 

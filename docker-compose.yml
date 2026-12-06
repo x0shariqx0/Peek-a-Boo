@@ -1,51 +1,182 @@
+# Start: docker compose up -d --build   (no setup step)
+#
+# Secrets (LIFTER_INTEGRATION_SPEC.md D2, D3): the one-shot "init-secrets"
+# service writes them into two named volumes before anything else starts
+# (scripts/init-secrets.sh). Random on the first start and kept afterwards;
+# a value set in .env (JWT_SECRET, DEFAULT_ADMIN_PASSWORD,
+# MONGO_INITDB_ROOT_PASSWORD, ENGINE_TOKEN) wins. The first admin password:
+#   docker compose logs init-secrets
+#   docker compose exec web cat /run/pkb/admin_password
+# Only "web" publishes a port. The engine and MongoDB sit on the internal
+# "backend" network; the lift worker has no network at all.
 services:
+  init-secrets:
+    image: mongo:7                   # already needed; has sh, od and head
+    container_name: peekaboo-init-secrets
+    entrypoint: ["/bin/sh", "/init-secrets.sh"]
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-}
+      DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@peekaboo.local}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
+      ENGINE_TOKEN: ${ENGINE_TOKEN:-}
+    volumes:
+      - ./scripts/init-secrets.sh:/init-secrets.sh:ro
+      - pkb-secrets:/run/pkb
+      - engine-token:/run/pkb-engine
+    read_only: true
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]         # hand the files to the web user (uid 1000)
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
   web:
     build:
       context: ./my-app
+      # Build-time downloads use the host network; the docker bridge can stall
+      # npm/pip/apt on some networks (MTU, DNS, IPv6).
+      network: host
     image: peekaboo-web
     container_name: peekaboo-web
     ports:
       - "3000:3000"
+    # The secrets come from the init-secrets volume, read when the server starts.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        export JWT_SECRET="$$(cat /run/pkb/jwt_secret)"
+        export DEFAULT_ADMIN_PASSWORD="$$(cat /run/pkb/admin_password)"
+        export MONGODB_URI="mongodb://$${MONGO_USER}:$$(cat /run/pkb/mongo_password)@mongodb:27017/$${MONGODB_DB_NAME}?authSource=admin"
+        exec node server.js
     environment:
-      JWT_SECRET: ${JWT_SECRET:-replace_with_long_random_secret}
       DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@peekaboo.local}
-      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-Admin@123456}
       DEFAULT_ADMIN_FULL_NAME: ${DEFAULT_ADMIN_FULL_NAME:-System Administrator}
-      MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-admin}:${MONGO_INITDB_ROOT_PASSWORD:-change_me_strong_password}@mongodb:27017/${MONGODB_DB_NAME:-peekaboo}?authSource=admin
+      MONGO_USER: ${MONGO_INITDB_ROOT_USERNAME:-admin}
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-peekaboo}
       JOB_SIMULATION_ENABLED: ${JOB_SIMULATION_ENABLED:-false}
-      ANALYSIS_ENGINE_URL: ${ANALYSIS_ENGINE_URL:-http://analysis-engine:3002}
+      ANALYSIS_ENGINE_URL: http://analysis-engine:3002
+      ENGINE_TOKEN_FILE: /run/pkb-engine/engine_token
+    volumes:
+      - pkb-secrets:/run/pkb:ro
+      - engine-token:/run/pkb-engine:ro
+    # Same confinement as the engine: the server writes only to the two tmpfs
+    # mounts (Next's cache dir belongs to the image's "node" user, uid 1000).
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /app/.next/cache:size=256m,uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    networks: [frontend, backend]
     depends_on:
+      init-secrets:
+        condition: service_completed_successfully
       mongodb:
         condition: service_healthy
 
   analysis-engine:
     build:
       context: ./FYP_initial_analyzer
-    image: pe-pipeline:version0.4
+      network: host
+      additional_contexts:
+        # The lifter bundle baked into the image (bin/pkb-lift, semantics,
+        # canary, SHA256SUMS). Default: ./lifter. Another staged build, in .env:
+        #   LIFTER_DIR=./PKB-lifter
+        #   LIFTER_TAG=0.5
+        lifter: ${LIFTER_DIR:-./lifter}
+      args:
+        WITH_COFF: ${WITH_COFF:-1}   # clang-21: lifted.obj and the harness kit compile checks
+        LLVM_PKG_VERSION: ${LLVM_PKG_VERSION:-}
+    image: pe-pipeline:${LIFTER_TAG:-0.5-bundle}
     container_name: pe-analyzer
-    ports:
-      - "3002:3002"
+    # No "ports:" entry: reachable only from the backend network (D2).
+    command: ["gunicorn", "--bind", "0.0.0.0:3002", "--workers", "2", "--threads", "4",
+              "--timeout", "400", "--chdir", "/app", "orchestrator.main:app"]
+    environment:
+      ENGINE_TOKEN_FILE: /run/pkb-engine/engine_token
+      WORK_DIR: /work
+      ANALYSIS_CACHE_DIR: /work/cache
+      # capa's wall-clock limit per sample (seconds). Large binaries need minutes.
+      CAPA_TIMEOUT_S: ${CAPA_TIMEOUT_S:-900}
+    volumes:
+      - lift-work:/work
+      - engine-token:/run/pkb-engine:ro   # the token only, not the other secrets
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g
+      # capa unpacks itself here and must map libraries executable; /tmp is noexec.
+      - /capa-tmp:size=512m,exec,mode=1777
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    networks: [backend]
     restart: unless-stopped
+    depends_on:
+      init-secrets:
+        condition: service_completed_successfully
+
+  lift-worker:
+    image: pe-pipeline:${LIFTER_TAG:-0.5-bundle}   # same image as analysis-engine, other entry point
+    pull_policy: never               # built by the analysis-engine service
+    container_name: pe-lift-worker
+    command: ["python3", "-m", "orchestrator.lift_worker"]
+    environment:
+      WORK_DIR: /work
+      LIFT_CONCURRENCY: "1"
+      LIFT_TIMEOUT_S: "600"
+      LIFT_MEM_BYTES: "6442450944"
+      WORK_TTL_H: "24"
+    volumes:
+      - lift-work:/work
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 8g
+    cpus: 2.0
+    pids_limit: 128
+    network_mode: none               # the lifter never needs a network
+    restart: unless-stopped
+    depends_on:
+      - analysis-engine              # builds the shared image first
 
   mongodb:
     image: mongo:7
     container_name: peekaboo-mongodb
     restart: unless-stopped
-    ports:
-      - "27017:27017"
+    # No "ports:" entry: reachable only from the backend network (D3).
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-admin}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-change_me_strong_password}
+      # Read once, when the data volume is first initialised.
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/pkb/mongo_password
       MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-peekaboo}
     volumes:
       - mongodb-data:/data/db
       - ./database/init:/docker-entrypoint-initdb.d:ro
+      - pkb-secrets:/run/pkb:ro
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
       timeout: 5s
       retries: 10
+    networks: [backend]
+    depends_on:
+      init-secrets:
+        condition: service_completed_successfully
+
+networks:
+  frontend: {}
+  backend:
+    internal: true
 
 volumes:
-  mongodb-data:
+  mongodb-data: {}
+  lift-work: {}
+  pkb-secrets: {}                    # jwt_secret, admin_password, mongo_password
+  engine-token: {}                   # engine_token

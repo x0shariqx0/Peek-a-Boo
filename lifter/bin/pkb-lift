@@ -1,0 +1,811 @@
+#!/usr/bin/env python3
+"""pkb-lift (DUMMY): a stand-in for the real lifter, for running the web
+application without it.
+
+It has the command line, the exit codes and the output files of the real
+pkb-lift (LIFTER_INTEGRATION_SPEC.md sections 5 and 6), so the engine, the lift
+worker and the web application run unchanged on top of it. It does no lifting.
+
+  * An input that matches a recorded fixture (fixtures/<name>/manifest.json:
+    the SHA-256 of the input and the root address) gets the output the real
+    lifter wrote for it: the same clean.ll, report.json, events and log.
+    SynapseStudio.exe and the bundled canary are recorded.
+  * Any other 64-bit PE gets synthetic output: valid LLVM IR with one function
+    per root (the --va function, or the exports of a DLL) and a few callees
+    taken from the .pdata table, a report.json and events.jsonl of the real
+    shape. The IR is a placeholder, not a translation of the code.
+
+The IR header and the first log line say so, so that no result is mistaken for
+a real lift.
+
+Environment:
+  PKB_DUMMY_FIXTURES   directory of fixtures (default: ../fixtures next to the
+                       script on a checkout, /opt/pkb/fixtures in the image)
+  PKB_DUMMY_DELAY_S    pause after each phase, so the web UI shows progress
+                       (default 0.3; 0 for none)
+  PKB_LIFTER_SEMANTICS_OVERLAY  checked like the real lifter does, never read
+
+Standard library only.
+"""
+
+import gzip
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import sys
+import time
+from typing import Any, Dict, List, Optional, Tuple
+
+VERSION_TEXT = "pkb-lift DUMMY 1 (stand-in lifter: no real lifting)\n  Compatible with the options of pkb-lift commit 4ea3150.\n"
+TRIPLE = "x86_64-unknown-windows-msvc-coff"
+DATALAYOUT = "e-m:w-i64:64-f80:128-n8:16:32:64-S128"
+MAX_FUNCTIONS = 400
+MAX_IMPORTS = 60
+MAX_STRINGS = 24
+
+# ── Options ──────────────────────────────────────────────────
+
+BOOL, STR, INT, FILE = "bool", "str", "int", "file"
+
+# name -> (kind, enum values or None, help text). Only what the engine and the
+# spec use; anything else is "Unknown command line argument", like the real tool.
+OPTIONS: Dict[str, Tuple[str, Optional[Tuple[str, ...]], str]] = {
+    "va": (STR, None, "Function virtual address (hex)"),
+    "dll": (BOOL, None, "Lift a DLL: the roots are its code exports and its entry point (DllMain), and --va is not needed"),
+    "deobfuscate": (BOOL, None, "Enable deobfuscation passes"),
+    "resolve-targets": (BOOL, None, "Enable iterative indirect target resolution"),
+    "refine-signatures": (BOOL, None, "Refine function signatures after ABI recovery"),
+    "ipcp": (BOOL, None, "Enable interprocedural constant propagation"),
+    "ipcp-closed-world": (BOOL, None, "Assert that the lifted tree is the whole program"),
+    "resolve-exceptions": (BOOL, None, "Resolve forced exceptions (ud2/int3) via .pdata SEH handlers"),
+    "max-iterations": (INT, None, "Max iterations for target resolution (default 10)"),
+    "crt-boundary": (STR, None, "Statically linked CRT boundary: auto, none or 0x<va>"),
+    "crt-startup": (STR, ("auto", "on", "off"), "Run the image's own CRT startup before main"),
+    "check-image-addresses": (STR, ("off", "warn", "error"), "Final check of the one rule for the image base"),
+    "strict-semantics": (BOOL, None, "Fail the lift when a lifted instruction has no semantics"),
+    "vector-returns": (BOOL, None, "A function that returns XMM0/YMM0 returns the lanes its lifted callers read"),
+    "translate-indirect-calls": (BOOL, None, "An indirect call of unknown target translates an original-image code address"),
+    "no-abi": (BOOL, None, "Skip ABI recovery"),
+    "event-detail": (STR, ("basic", "detailed"), "Event granularity: basic|detailed"),
+    "event-jsonl": (FILE, None, "Emit structured run events as JSONL to file path or '-'"),
+    "report": (FILE, None, "Write a JSON report of what the lift guessed or could not resolve"),
+    "hints": (FILE, None, "JSON Lines trace of the original program"),
+    "extern-map": (FILE, None, "File with '<hex va> <name>' lines: functions that become calls of the named declaration"),
+    "emit-def": (FILE, None, "With --dll: write the linker module definition (.def)"),
+    "all-functions": (BOOL, None, "Batch-lift all discovered functions in executable sections"),
+    "min-func-size": (INT, None, "Minimum function size in bytes for scan/deobf (default: 64)"),
+    "deobf-section": (STR, None, "Scan section and deobfuscate all qualifying functions"),
+    "deobf-targets": (FILE, None, "JSON file with function VAs to batch-deobfuscate"),
+    "block-lift": (BOOL, None, "Use blocks-as-functions architecture for iterative discovery"),
+    "signature-solver": (STR, ("off", "shadow"), "Record the evidence of every signature rule"),
+    "verify-each": (BOOL, None, "Run module verifier after every pass"),
+    "pkb-time-passes": (BOOL, None, "Time each pass, printing elapsed time on exit"),
+    "semantics-overlay": (BOOL, None, "Link the pkb semantics overlay into the remill semantics"),
+    "dump-crt-decision": (BOOL, None, "Print what the CRT startup decision reads, then exit without lifting"),
+    "dump-crt-signatures": (BOOL, None, "Print the code signature of every .pdata function, then exit without lifting"),
+    "base": (INT, None, "Base address for raw binary loading (default: 0)"),
+    # Accepted so a caller that passes them is not refused. This stand-in does
+    # not write a kit: it does not list them in --help-hidden, so the engine
+    # builds the harness kit itself.
+    "emit-build": (FILE, None, "(not implemented) harness kit directory"),
+    "emit-build-object-in-kit": (BOOL, None, "(not implemented)"),
+}
+# Options shown by --help-hidden (the engine looks for --emit-build there).
+HIDDEN_HELP_OMIT = {"emit-build", "emit-build-object-in-kit"}
+
+
+class UsageError(Exception):
+    pass
+
+
+def parse_args(argv: List[str]) -> Dict[str, Any]:
+    opts: Dict[str, Any] = {}
+    positional: List[str] = []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        i += 1
+        if arg == "-o":
+            if i >= len(argv):
+                raise UsageError("Argument '-o' requires a value")
+            opts["o"] = argv[i]
+            i += 1
+            continue
+        if arg.startswith("-o") and len(arg) > 2 and not arg.startswith("--"):
+            opts["o"] = arg[2:]
+            continue
+        if not arg.startswith("--"):
+            positional.append(arg)
+            continue
+        name, eq, value = arg[2:].partition("=")
+        if name not in OPTIONS:
+            raise UsageError(f"Unknown command line argument '{arg}'.  Try: 'pkb-lift --help'")
+        kind, enum, _ = OPTIONS[name]
+        if kind == BOOL:
+            if not eq:
+                opts[name] = True
+            elif value in ("true", "1"):
+                opts[name] = True
+            elif value in ("false", "0"):
+                opts[name] = False
+            else:
+                raise UsageError(f"Invalid boolean value '{value}' for '--{name}'")
+            continue
+        if not eq:  # "--hints PATH": the value is the next argument
+            if i >= len(argv):
+                raise UsageError(f"Argument '--{name}' requires a value")
+            value = argv[i]
+            i += 1
+        if kind == INT:
+            try:
+                opts[name] = int(value, 0)
+            except ValueError:
+                raise UsageError(f"Invalid integer '{value}' for '--{name}'") from None
+            if opts[name] < 0:
+                raise UsageError(f"Invalid integer '{value}' for '--{name}'")
+            continue
+        if enum is not None and value not in enum:
+            raise UsageError(f"Cannot find option named '{value}' for '--{name}'")
+        opts[name] = value
+    if len(positional) != 1:
+        raise UsageError("Expected exactly one input binary")
+    opts["input"] = positional[0]
+    return opts
+
+
+def help_text(hidden: bool) -> str:
+    lines = ["OVERVIEW: pkb-lift (DUMMY): stand-in for the lifter, no real lifting", "",
+             "USAGE: pkb-lift [options] <input binary (PE)>", "", "OPTIONS:", "",
+             "  -o <file>                                                  - Write the LLVM IR here (default: standard output)",
+             "  --version                                                  - Display the version of this program"]
+    for name, (kind, enum, text) in sorted(OPTIONS.items()):
+        if name in HIDDEN_HELP_OMIT:
+            continue
+        shown = f"--{name}" + ("" if kind == BOOL else "=<" + ("|".join(enum) if enum else kind) + ">")
+        lines.append(f"  {shown:<58} - {text}")
+    return "\n".join(lines) + "\n"
+
+
+# ── PE reading ───────────────────────────────────────────────
+
+
+class PEError(Exception):
+    pass
+
+
+class PE:
+    def __init__(self, data: bytes):
+        self.data = data
+        if len(data) < 0x40 or data[:2] != b"MZ":
+            raise PEError("not a PE file (no MZ header)")
+        (lfanew,) = struct.unpack_from("<I", data, 0x3C)
+        if lfanew + 0x18 > len(data) or data[lfanew:lfanew + 4] != b"PE\0\0":
+            raise PEError("not a PE file (no PE signature)")
+        machine, nsec, _, _, _, opt_size, characteristics = struct.unpack_from("<HHIIIHH", data, lfanew + 4)
+        if machine != 0x8664:
+            raise PEError("not an x64 image (the lifter handles AMD64 only)")
+        opt = lfanew + 0x18
+        (magic,) = struct.unpack_from("<H", data, opt)
+        if magic != 0x20B:
+            raise PEError("not a PE32+ image")
+        (self.entry_rva,) = struct.unpack_from("<I", data, opt + 16)
+        (self.image_base,) = struct.unpack_from("<Q", data, opt + 24)
+        self.is_dll = bool(characteristics & 0x2000)
+        self.dll_name: Optional[str] = None
+        ndirs = struct.unpack_from("<I", data, opt + 108)[0]
+        self.dirs = [struct.unpack_from("<II", data, opt + 112 + 8 * k) for k in range(min(ndirs, 16))]
+        self.sections: List[Dict[str, Any]] = []
+        sec = opt + opt_size
+        for k in range(nsec):
+            name, vsize, rva, rawsize, rawptr, _, _, _, _, flags = struct.unpack_from("<8sIIIIIIHHI", data, sec + 40 * k)
+            self.sections.append({
+                "name": name.rstrip(b"\0").decode("latin-1"), "vsize": vsize, "rva": rva,
+                "rawsize": rawsize, "rawptr": rawptr, "exec": bool(flags & 0x20000000),
+            })
+
+    def off(self, rva: int) -> Optional[int]:
+        for s in self.sections:
+            span = max(s["vsize"], s["rawsize"])
+            if s["rva"] <= rva < s["rva"] + span:
+                o = rva - s["rva"]
+                return s["rawptr"] + o if o < s["rawsize"] else None
+        return None
+
+    def cstr(self, rva: int, limit: int = 256) -> Optional[str]:
+        o = self.off(rva)
+        if o is None:
+            return None
+        end = self.data.find(b"\0", o, o + limit)
+        return self.data[o:end if end >= 0 else o + limit].decode("latin-1")
+
+    def exec_section_of(self, va: int) -> Optional[Dict[str, Any]]:
+        rva = va - self.image_base
+        for s in self.sections:
+            if s["exec"] and s["rva"] <= rva < s["rva"] + s["vsize"]:
+                return s
+        return None
+
+    def pdata(self) -> List[Tuple[int, int, int]]:
+        """(begin rva, end rva, unwind rva), sorted, from the exception directory."""
+        rva, size = self.dirs[3] if len(self.dirs) > 3 else (0, 0)
+        o = self.off(rva) if rva else None
+        out = []
+        if o is not None:
+            for k in range(size // 12):
+                if o + 12 * (k + 1) > len(self.data):
+                    break
+                b, e, u = struct.unpack_from("<III", self.data, o + 12 * k)
+                if b and e > b:
+                    out.append((b, e, u))
+        return sorted(set(out))
+
+    def handler_count(self) -> int:
+        handlers = set()
+        for _, _, u in self.pdata():
+            o = self.off(u & ~1)
+            if o is None or o + 4 > len(self.data):
+                continue
+            flags = self.data[o] >> 3
+            if flags & 3:  # EHANDLER or UHANDLER
+                codes = self.data[o + 2]
+                h = o + 4 + 2 * ((codes + 1) & ~1)
+                if h + 4 <= len(self.data):
+                    handlers.add(struct.unpack_from("<I", self.data, h)[0])
+        return len(handlers)
+
+    def exports(self) -> List[Dict[str, Any]]:
+        rva, size = self.dirs[0] if self.dirs else (0, 0)
+        o = self.off(rva) if rva else None
+        if o is None or o + 40 > len(self.data):
+            return []
+        (name_rva,) = struct.unpack_from("<I", self.data, o + 12)
+        self.dll_name = self.cstr(name_rva) if name_rva else None
+        base, nfun, nnames, afun, anames, aords = struct.unpack_from("<IIIIII", self.data, o + 16)
+        names: Dict[int, str] = {}
+        for k in range(min(nnames, 4096)):
+            no, oo = self.off(anames + 4 * k), self.off(aords + 2 * k)
+            if no is None or oo is None:
+                break
+            (nrva,) = struct.unpack_from("<I", self.data, no)
+            (idx,) = struct.unpack_from("<H", self.data, oo)
+            names[idx] = self.cstr(nrva) or ""
+        out = []
+        for idx in range(min(nfun, 4096)):
+            fo = self.off(afun + 4 * idx)
+            if fo is None:
+                break
+            (frva,) = struct.unpack_from("<I", self.data, fo)
+            if not frva:
+                continue
+            forwarder = rva <= frva < rva + size
+            out.append({"name": names.get(idx), "ordinal": base + idx, "rva": frva,
+                        "forwarder": self.cstr(frva) if forwarder else None,
+                        "code": not forwarder and self._in_exec(frva)})
+        return out
+
+    def _in_exec(self, rva: int) -> bool:
+        return any(s["exec"] and s["rva"] <= rva < s["rva"] + s["vsize"] for s in self.sections)
+
+    def imports(self) -> List[str]:
+        rva, _ = self.dirs[1] if len(self.dirs) > 1 else (0, 0)
+        o = self.off(rva) if rva else None
+        names: List[str] = []
+        while o is not None and o + 20 <= len(self.data) and len(names) < 4 * MAX_IMPORTS:
+            oft, _, _, name_rva, ft = struct.unpack_from("<IIIII", self.data, o)
+            if not name_rva and not ft:
+                break
+            t = self.off(oft or ft)
+            while t is not None and t + 8 <= len(self.data):
+                (ent,) = struct.unpack_from("<Q", self.data, t)
+                if not ent:
+                    break
+                if not ent >> 63:
+                    n = self.cstr((ent & 0x7FFFFFFF) + 2)
+                    if n:
+                        names.append(n)
+                t += 8
+            o += 20
+        return names
+
+    def strings(self) -> List[Tuple[int, str]]:
+        """Printable ASCII strings of the read-only data, with their VAs."""
+        found: List[Tuple[int, str]] = []
+        for s in self.sections:
+            if s["exec"] or s["name"] not in (".rdata", ".data"):
+                continue
+            blob = self.data[s["rawptr"]:s["rawptr"] + s["rawsize"]]
+            for m in re.finditer(rb"[\x20-\x7e]{6,80}\x00", blob):
+                found.append((self.image_base + s["rva"] + m.start(), m.group(0)[:-1].decode("ascii")))
+                if len(found) >= MAX_STRINGS:
+                    return found
+        return found
+
+
+# ── Run state: log, events, files ────────────────────────────
+
+
+class Run:
+    def __init__(self, opts: Dict[str, Any], input_name: str):
+        self.opts = opts
+        self.seq = 0
+        self.run_id = f"run_{int(time.time() * 1000)}_{os.getpid()}_{input_name}"
+        self.delay = float(os.environ.get("PKB_DUMMY_DELAY_S", "0.3"))
+        target = opts.get("event-jsonl")
+        self.events_fh = None
+        if target == "-":
+            self.events_fh = sys.stdout
+        elif target:
+            self.events_fh = open(target, "w", encoding="utf-8")
+
+    def log(self, line: str) -> None:
+        print(line, flush=True)
+
+    def event(self, kind: str, message: str, payload: Optional[Dict[str, Any]] = None, severity: str = "info") -> None:
+        self.seq += 1
+        if self.events_fh is not None:
+            record = {"kind": kind, "message": message, "payload": payload or {}, "run_id": self.run_id,
+                      "schema_version": 1, "seq": self.seq, "severity": severity,
+                      "timestamp_ms": int(time.time() * 1000)}
+            self.events_fh.write(json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n")
+            self.events_fh.flush()
+
+    def pause(self) -> None:
+        if self.delay > 0:
+            time.sleep(self.delay)
+
+    def close(self) -> None:
+        if self.events_fh not in (None, sys.stdout):
+            self.events_fh.close()
+
+
+class LiftError(Exception):
+    pass
+
+
+def fail(run: Run, reason: str) -> int:
+    print(f"error: {reason}", file=sys.stderr, flush=True)
+    run.event("run_error", reason, {"reason": reason}, severity="error")
+    run.event("run_done", "failed", {"status": "failed", "reason": reason, "exit_code": 1}, severity="error")
+    run.close()
+    return 1
+
+
+# ── Fixtures ─────────────────────────────────────────────────
+
+
+def fixtures_dir() -> str:
+    env = os.environ.get("PKB_DUMMY_FIXTURES")
+    if env:
+        return env
+    here = os.path.dirname(os.path.realpath(__file__))
+    for cand in (os.path.join(here, "..", "fixtures"), "/opt/pkb/fixtures"):
+        if os.path.isdir(cand):
+            return cand
+    return "/opt/pkb/fixtures"
+
+
+def find_fixture(sha256: str, root_va: Optional[int]) -> Optional[Tuple[str, Dict[str, Any]]]:
+    base = fixtures_dir()
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return None
+    for name in names:
+        try:
+            with open(os.path.join(base, name, "manifest.json"), encoding="utf-8") as fh:
+                manifest = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if manifest.get("input_sha256") == sha256 and root_va == int(manifest["root_va"], 16):
+            return os.path.join(base, name), manifest
+    return None
+
+
+def write_text(path: str, text: str) -> None:
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def replay(run: Run, opts: Dict[str, Any], fx_dir: str, manifest: Dict[str, Any], input_path: str) -> int:
+    """Write the output the real lifter wrote for this input."""
+    run.log(f"pkb-lift DUMMY: replaying the recorded lift of fixture '{manifest['name']}' "
+            f"(real lifter output; the options of this run do not change it)")
+    with open(os.path.join(fx_dir, "lift.log"), encoding="utf-8", errors="replace") as fh:
+        log_lines = fh.read().splitlines()
+    with open(os.path.join(fx_dir, "events.jsonl"), encoding="utf-8") as fh:
+        recorded = [json.loads(line) for line in fh if line.strip()]
+
+    # Log and events follow the recorded run, phase by phase.
+    out_path = opts.get("o")
+    phases = iter(recorded)
+    for event in phases:
+        payload = dict(event.get("payload") or {})
+        if event["kind"] == "run_started":
+            payload["input"] = input_path
+        if event["kind"] in ("output_write_started", "output_write_completed", "run_done") and "path" in payload:
+            payload["path"] = out_path or payload["path"]
+        if event["kind"] == "run_done":
+            if "output_file" in payload:
+                payload["output_file"] = out_path or payload["output_file"]
+            # The IR is written before the terminal event, like the real lifter.
+            with gzip.open(os.path.join(fx_dir, "clean.ll.gz"), "rb") as src:
+                if out_path:
+                    with open(out_path, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                else:
+                    shutil.copyfileobj(src, sys.stdout.buffer)
+            if opts.get("report"):
+                with open(os.path.join(fx_dir, "report.json"), encoding="utf-8") as fh:
+                    report = json.load(fh)
+                report["input"] = input_path
+                write_text(opts["report"], json.dumps(report, indent=2, sort_keys=True) + "\n")
+        run.event(event["kind"], event.get("message", ""), payload, event.get("severity", "info"))
+        run.pause()
+    for line in log_lines:
+        run.log(line)
+    return 0
+
+
+# ── Synthetic lift ───────────────────────────────────────────
+
+
+def ll_name(name: str) -> str:
+    return name if re.fullmatch(r"[-\w$.]+", name) else '"' + re.sub(r'[^\x20-\x7e]|["\\]', "_", name) + '"'
+
+
+def parse_extern_map(path: str) -> Dict[int, str]:
+    out: Dict[int, str] = {}
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for n, raw in enumerate(fh, 1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            va, _, name = line.partition(" ")
+            name = name.strip()
+            try:
+                out[int(va, 16)] = name
+            except ValueError:
+                raise LiftError(f"--extern-map line {n}: expected '<hex va> <name>'") from None
+            if not re.fullmatch(r"[A-Za-z_@?$][\w@?$.]*", name):
+                raise LiftError(f"--extern-map line {n}: '{name[:40]}' is not a valid symbol name")
+    return out
+
+
+def count_hints(path: str) -> int:
+    n = 0
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for k, raw in enumerate(fh, 1):
+            if not raw.strip():
+                continue
+            try:
+                json.loads(raw)
+            except ValueError:
+                raise LiftError(f"--hints line {k} is not JSON") from None
+            n += 1
+    return n
+
+
+def pick_functions(pe: PE, opts: Dict[str, Any], roots: List[int]) -> List[Tuple[int, int]]:
+    """(va, size) of the functions to emit: roots first, then .pdata functions."""
+    table = {pe.image_base + b: e - b for b, e, _ in pe.pdata()}
+    sized = lambda va: (va, table.get(va, 64))
+    chosen = [sized(va) for va in roots]
+    root_set = set(roots)
+    others = [(va, size) for va, size in sorted(table.items()) if va not in root_set]
+    min_size = opts.get("min-func-size", 64)
+    section = opts.get("deobf-section")
+    if opts.get("all-functions") or section:
+        others = [(va, size) for va, size in others if size >= min_size]
+        if section:
+            sec = next((s for s in pe.sections if s["name"] == section), None)
+            if sec is None:
+                raise LiftError(f"--deobf-section: no section named '{section}'")
+            others = [(va, size) for va, size in others
+                      if sec["rva"] <= va - pe.image_base < sec["rva"] + sec["vsize"]]
+    else:
+        step = max(1, len(others) // 6)  # a few callees spread over the image
+        others = others[::step][:6]
+    return (chosen + others)[:MAX_FUNCTIONS]
+
+
+def arity(va: int) -> int:
+    return (va >> 4) % 4  # 0..3, stable for an address
+
+
+def synthesize(run: Run, opts: Dict[str, Any], pe: PE, input_path: str, root_va: Optional[int]) -> Dict[str, Any]:
+    name = os.path.basename(input_path)
+    run.log("pkb-lift DUMMY: synthetic output; the IR is a placeholder, not a translation of the code")
+    extern_map = parse_extern_map(opts["extern-map"]) if opts.get("extern-map") else {}
+    hints = count_hints(opts["hints"]) if opts.get("hints") else 0
+
+    exports = [e for e in pe.exports() if e["code"]]
+    if pe.is_dll:
+        roots = [pe.image_base + e["rva"] for e in exports]
+        entry = pe.image_base + pe.entry_rva
+        if pe.entry_rva and entry not in roots:
+            roots.append(entry)
+        if not roots:
+            raise LiftError("the DLL has no code exports and no entry point")
+        run.log("Lifting DLL: " + f"{len(exports)} code export(s), entry 0x{entry:x}")
+    else:
+        roots = [root_va]
+        run.log(f"Lifting function at VA 0x{root_va:x}")
+    roots = roots[:MAX_FUNCTIONS]
+
+    code = [s for s in pe.sections if s["exec"]]
+    run.log(f"Loaded PE: image_base=0x{pe.image_base:x} code_sections={len(code)}")
+    for s in code:
+        run.log(f"  code: 0x{pe.image_base + s['rva']:x} ({s['vsize']} bytes)")
+    run.log(f"Parsed .pdata: {pe.handler_count()} unique handler(s)")
+
+    funcs = pick_functions(pe, opts, roots)
+    import_names = set(pe.imports())
+    externs = {va: nm for va, nm in extern_map.items() if nm not in import_names}
+    lifted = [(va, size) for va, size in funcs if va not in externs]
+    boundary = opts.get("crt-boundary", "auto")
+    run.log(f"CRT boundary: {boundary if boundary != 'auto' else '0x%x' % (pe.image_base + pe.entry_rva)}, "
+            f"{len(lifted)} user function(s), {len(pe.imports())} external function(s)")
+    if hints:
+        run.log(f"Hints: {hints} traced target(s)")
+    if externs:
+        run.log(f"Extern map: {len(externs)} function(s) become calls")
+    if not os.environ.get("PKB_LIFTER_SEMANTICS_OVERLAY", "off") == "off":
+        overlay = os.environ["PKB_LIFTER_SEMANTICS_OVERLAY"]
+        if not os.path.isfile(overlay):
+            run.log(f"semantics overlay: cannot read {overlay}")
+
+    imports = []
+    for n in pe.imports():
+        if n not in imports:
+            imports.append(n)
+    imports = imports[:MAX_IMPORTS]
+    strings = pe.strings()
+    root_set = set(roots)
+
+    # Events: the sequence of the real lifter.
+    run.event("run_started", "pkb-lift started", {"input": input_path}); run.pause()
+    run.event("input_load_started", "loading input"); run.pause()
+    run.event("input_load_completed", "PE input loaded",
+              {"code_sections": len(code), "image_base": f"0x{pe.image_base:x}", "mode": "pe"}); run.pause()
+    run.event("lifting_started", "lifting started")
+    if opts.get("event-detail") == "detailed":
+        for va, _ in lifted:
+            run.event("function_lifted", "function lifted", {"name": f"sub_{va:x}_native", "va": f"0x{va:x}"})
+    run.pause()
+    run.event("lifting_completed", "lifting complete"); run.log("Lifting complete")
+    run.event("pipeline_started", "main pipeline started"); run.pause()
+    run.event("pipeline_completed", "main pipeline completed"); run.log("Main pipeline complete")
+    if not opts.get("no-abi"):
+        run.event("abi_recovery_started", "abi recovery started"); run.pause()
+        run.event("abi_recovery_completed", "abi recovery completed"); run.log("ABI recovery complete")
+    if opts.get("deobfuscate"):
+        run.event("post_abi_deobf_completed", "post-ABI deobfuscation completed"); run.log("Post-ABI deobfuscation complete")
+        run.pause()
+    if opts.get("resolve-targets") or hints:
+        targets = hints or max(0, len(lifted) - len(roots))
+        if targets:
+            run.event("late_discovery_targets", "late discovery targets found", {"round": 1, "targets": targets})
+            run.log(f"Late discovery round 1: {targets} new target(s)")
+            run.event("late_discovery_round_completed", "late discovery round completed", {"round": 1})
+            run.log("Late discovery round 1 complete")
+            run.pause()
+    if opts.get("pkb-time-passes"):
+        run.log("pkb_lifter pass timing: lift 0.0s, abi 0.0s (dummy)")
+
+    ir = render_ir(pe, name, lifted, root_set, externs, imports, strings, opts)
+    return {"ir": ir, "lifted": lifted, "roots": roots, "exports": exports, "externs": externs,
+            "name": name, "input": input_path}
+
+
+def render_ir(pe: PE, name: str, lifted: List[Tuple[int, int]], roots: set, externs: Dict[int, str],
+              imports: List[str], strings: List[Tuple[int, str]], opts: Dict[str, Any]) -> str:
+    out = [
+        "; pkb-lift DUMMY: synthetic IR. One function per root and a few callees taken from .pdata;",
+        "; the bodies are placeholders and do not follow the machine code.",
+        "; ModuleID = 'pkb-lift-dummy'",
+        f"source_filename = {json.dumps(name)}",
+        f'target datalayout = "{DATALAYOUT}"',
+        f'target triple = "{TRIPLE}"',
+        "",
+    ]
+    for va, s in strings:
+        body = "".join(c if c not in '"\\' else "\\%02X" % ord(c) for c in s)
+        out.append(f'@.str.0x{va:x} = private unnamed_addr constant [{len(s) + 1} x i8] c"{body}\\00"')
+    if strings:
+        out.append("")
+    for n in imports:
+        out.append(f"declare dllimport win64cc void @{ll_name(n)}()")
+    for va, n in sorted(externs.items()):
+        out.append(f"declare win64cc i64 @{ll_name(n)}()")
+    out.append("")
+    names = {va: f"sub_{va:x}_native" for va, _ in lifted}
+    order = [va for va, _ in lifted]
+    for idx, (va, size) in enumerate(lifted):
+        n = arity(va)
+        params = ", ".join(f"i64 %arg{k}" for k in range(n))
+        attr = "#0" if va in roots else "#1"
+        out.append(f"; Function Attrs: noinline nounwind")
+        out.append(f"define dso_local win64cc i64 @{names[va]}({params}) {attr} {{")
+        out.append("entry:")
+        seed = (va & 0xFFFF) | 1
+        acc = "%arg0" if n else str(seed)
+        step = 0
+        callee_idx = [j for j in range(len(order)) if j != idx][idx % 3: idx % 3 + 2]
+        for j in callee_idx if va in roots or idx % 2 == 0 else []:
+            cva = order[j]
+            cn = arity(cva)
+            args = ", ".join(f"i64 {acc if k == 0 else seed + k}" for k in range(cn))
+            out.append(f"  %c{step} = call win64cc i64 @{names[cva]}({args})")
+            out.append(f"  %a{step} = add i64 %c{step}, {seed}")
+            acc, step = f"%a{step}", step + 1
+        for va_ext, n_ext in sorted(externs.items())[:1] if va in roots else []:
+            out.append(f"  %e{step} = call win64cc i64 @{ll_name(n_ext)}()")
+            out.append(f"  %a{step} = xor i64 %e{step}, {acc}")
+            acc, step = f"%a{step}", step + 1
+        if imports and va in roots:
+            out.append(f"  call win64cc void @{ll_name(imports[idx % len(imports)])}()")
+        if n >= 2:
+            out.append(f"  %cmp = icmp ult i64 {acc}, %arg1")
+            out.append("  br i1 %cmp, label %lo, label %hi")
+            out.append("lo:")
+            out.append(f"  %lo.v = mul i64 {acc}, {seed}")
+            out.append("  br label %done")
+            out.append("hi:")
+            out.append(f"  %hi.v = sub i64 {acc}, %arg1")
+            out.append("  br label %done")
+            out.append("done:")
+            out.append("  %r = phi i64 [ %lo.v, %lo ], [ %hi.v, %hi ]")
+            out.append("  ret i64 %r")
+        else:
+            out.append(f"  %r = shl i64 {acc}, 1")
+            out.append("  ret i64 %r")
+        out.append("}")
+        out.append("")
+    out.append('attributes #0 = { noinline nounwind uwtable "pkb.output_root" "pkb.public_entry" }')
+    out.append("attributes #1 = { noinline nounwind uwtable }")
+    return "\n".join(out) + "\n"
+
+
+def write_outputs(run: Run, opts: Dict[str, Any], pe: PE, result: Dict[str, Any]) -> None:
+    out_path = opts.get("o")
+    run.event("output_write_started", "writing final output", {"path": out_path or "-"})
+    if out_path:
+        write_text(out_path, result["ir"])
+    else:
+        sys.stdout.write(result["ir"])
+    run.event("output_write_completed", "output write complete", {"path": out_path or "-"})
+
+    funcs = []
+    for va, _ in result["lifted"]:
+        n = arity(va)
+        funcs.append({
+            "code_address_constants": 0, "extra_gpr_params": 0, "final_params": n,
+            "guessed_arity_calls": 0, "has_signature": not opts.get("no-abi"),
+            "name": f"sub_{va:x}_native", "non_standard_regs": False, "raw_image_constants": 0,
+            "register_params": min(n, 4), "return": "integer", "return_source": "body",
+            "speculative_arg_loads": 0, "stack_params": 0, "state_fallback": [],
+            "unresolved_indirect_calls": 0, "va": f"0x{va:x}", "variadic": False, "xmm_params": 0,
+        })
+    startup = opts.get("crt-startup", "auto")
+    report = {
+        "cpuid_clears": 0,
+        "crt_startup": "auto:off" if startup == "auto" else startup,
+        "crt_startup_reason": "",
+        "function_count": len(funcs),
+        "functions": funcs,
+        "input": result["input"],
+        "unnamed_externals": [],
+        "unsupported_instructions": [],
+        "version": 1,
+    }
+    if opts.get("report"):
+        write_text(opts["report"], json.dumps(report, indent=2, sort_keys=True) + "\n")
+
+    if pe.is_dll and opts.get("emit-def"):
+        # What the image exported, under the same names and ordinals: code
+        # exports point at their lifted function, data exports at a symbol the
+        # harness defines, forwarders keep their target.
+        lines = [f"LIBRARY {os.path.splitext(pe.dll_name or result['name'])[0]}", "EXPORTS"]
+        for e in pe.exports():
+            ordinal = e["ordinal"]
+            named = bool(e["name"]) and re.fullmatch(r"[^\s=@]+", e["name"]) is not None
+            sym = e["name"] if named else f"pkb_noname_{ordinal}"
+            if e["forwarder"]:
+                lines.append(f"  {sym}={e['forwarder']}")
+            elif e["code"]:
+                lines.append(f"  {sym}=sub_{pe.image_base + e['rva']:x}_native @{ordinal}" + ("" if named else " NONAME"))
+            else:
+                lines.append(f"  {sym}=pkb_export_{ordinal} @{ordinal} DATA")
+        write_text(opts["emit-def"], "\n".join(lines) + "\n")
+
+    run.log(f"LIFT_REPORT functions={len(funcs)} no_signature={len(funcs) if opts.get('no-abi') else 0} ret_by_vote=0 "
+            f"variadic=0 state_fallback=0 unresolved_indirect=0 guessed_arity_calls=0 speculative_arg_loads=0 "
+            f"raw_image_constants=0 unsupported_insn_classes=0 unnamed_externals=0 crt_startup={report['crt_startup']}")
+    run.event("run_done", "completed", {"output_file": out_path or "-", "status": "success"})
+    run.log("Done.")
+
+
+# ── Main ─────────────────────────────────────────────────────
+
+
+def main(argv: List[str]) -> int:
+    if "--version" in argv:
+        sys.stdout.write(VERSION_TEXT)
+        return 0
+    if "--help" in argv or "-h" in argv:
+        sys.stdout.write(help_text(False))
+        return 0
+    if "--help-hidden" in argv:
+        sys.stdout.write(help_text(True))
+        return 0
+    try:
+        opts = parse_args(argv)
+    except UsageError as exc:
+        print(f"pkb-lift: {exc}", file=sys.stderr)
+        return 1
+
+    input_path = opts["input"]
+    try:
+        run = Run(opts, os.path.basename(input_path))
+    except OSError as exc:
+        print(f"error: cannot write the event file: {exc.strerror}", file=sys.stderr)
+        return 1
+    try:
+        try:
+            with open(input_path, "rb") as fh:
+                data = fh.read()
+        except OSError as exc:
+            return fail(run, f"cannot read the input: {exc.strerror}")
+        try:
+            pe = PE(data)
+        except (PEError, struct.error) as exc:
+            return fail(run, str(exc))
+
+        if opts.get("dump-crt-decision") or opts.get("dump-crt-signatures"):
+            run.log(f"image_base=0x{pe.image_base:x} entry=0x{pe.image_base + pe.entry_rva:x}")
+            for b, e, _ in pe.pdata()[:50]:
+                run.log(f"  .pdata 0x{pe.image_base + b:x} size={e - b}")
+            run.close()
+            return 0
+
+        root_va: Optional[int] = None
+        if not pe.is_dll:
+            if "va" not in opts:
+                return fail(run, "--va is required for an executable (or pass --dll)")
+            try:
+                root_va = int(opts["va"], 16)
+            except ValueError:
+                return fail(run, f"--va: '{opts['va'][:40]}' is not a hex address")
+            if pe.exec_section_of(root_va) is None:
+                return fail(run, f"--va 0x{root_va:x} is not inside an executable section of the image")
+        crt = opts.get("crt-boundary", "auto")
+        if crt not in ("auto", "none") and not re.fullmatch(r"0x[0-9a-fA-F]{1,16}", crt):
+            return fail(run, f"--crt-boundary: '{crt[:40]}' is not auto, none or 0x<va>")
+        for flag in ("hints", "extern-map", "deobf-targets"):
+            if opts.get(flag) and not os.path.isfile(opts[flag]):
+                return fail(run, f"--{flag}: cannot read {os.path.basename(opts[flag])}")
+
+        found = None if pe.is_dll else find_fixture(hashlib.sha256(data).hexdigest(), root_va)
+        if found:
+            return_code = replay(run, opts, found[0], found[1], input_path)
+            run.close()
+            return return_code
+
+        try:
+            result = synthesize(run, opts, pe, input_path, root_va)
+        except LiftError as exc:
+            return fail(run, str(exc))
+        write_outputs(run, opts, pe, result)
+        run.close()
+        return 0
+    except BrokenPipeError:
+        return 1
+    except OSError as exc:  # an output path that cannot be written, and the like
+        return fail(run, f"I/O error: {exc.strerror}")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

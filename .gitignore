@@ -1,41 +1,36 @@
-# Local environment files
+# Secrets (written by scripts/init-env.sh)
 .env
 .env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*.local
+secrets/
 
-# App dependencies and build output
+# Dependencies and build output
 my-app/node_modules/
 my-app/.next/
 my-app/out/
 my-app/build/
+*.tsbuildinfo
 
-# Runtime data and generated artifacts
-my-app/data/users.json
-my-app/data/jobs.json
+# Runtime data
+my-app/data/
 my-app/uploads/
 my-app/outputs/
 
-# Python artifacts
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-env/
-venv/
-ENV/
 .pytest_cache/
+venv/
+.venv/
 
-# C++ / CMake build outputs
-build/
-CMakeFiles/
-CMakeCache.txt
-*.obj
-*.pdb
+# capa and DIE are downloaded by the engine Dockerfile
+FYP_initial_analyzer/Tools/
+
+# A locally staged lifter build (select it with LIFTER_DIR in .env)
+PKB-lifter/
 
 # Logs and OS files
 *.log
+!lifter/fixtures/**/lift.log
 .DS_Store
 Thumbs.db

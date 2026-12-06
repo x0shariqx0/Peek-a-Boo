@@ -1,20 +1,14 @@
 import { MongoClient, GridFSBucket } from "mongodb";
 
 const DEFAULT_DB_NAME = "peekaboo";
-const DEFAULT_DEV_URI =
-  "mongodb://admin:admin@localhost:27017/peekaboo?authSource=admin";
 
+// S6: no built-in credentials in any environment.
 function resolveMongoUri() {
   const configuredUri = process.env.MONGODB_URI?.trim();
-  if (configuredUri) {
-    return configuredUri;
+  if (!configuredUri) {
+    throw new Error("MONGODB_URI must be configured.");
   }
-
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("MONGODB_URI must be configured in production.");
-  }
-
-  return DEFAULT_DEV_URI;
+  return configuredUri;
 }
 
 function resolveDbName() {
@@ -86,6 +80,18 @@ async function ensureIndexes(db) {
       db.collection("sessions").createIndex(
         { userId: 1, revoked: 1 },
         { name: "sessions_by_user" }
+      ),
+      db.collection("sessions").createIndex(
+        { familyId: 1, revoked: 1 },
+        { name: "sessions_by_family" }
+      ),
+      db.collection("jobs").createIndex(
+        { "lift.state": 1, userId: 1 },
+        { name: "jobs_by_lift_state" }
+      ),
+      db.collection("lift_ir_index").createIndex(
+        { jobId: 1 },
+        { unique: true, name: "uniq_lift_ir_job" }
       ),
       db.collection("audit_logs").createIndex(
         { timestamp: -1 },

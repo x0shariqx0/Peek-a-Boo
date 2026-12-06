@@ -1,0 +1,58 @@
+Lifting function at VA 0x140001da0
+Loaded PE: image_base=0x140000000 code_sections=1
+  code: 0x140001000 (15916 bytes)
+Parsed .pdata: 2 unique handler(s)
+CRT boundary: 0x140003a28, 19 user function(s), 28 external function(s)
+Auto-lifting exception handler at 0x140004d44
+WARNING: call target 0x140004d64 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140003c7c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140003f80 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140003c48 is beyond the CRT boundary and has no known name; lifting its body
+Lifting complete
+[repair] stripping alwaysinline from broken: sub_140004d44
+ITR iter 0: 2 affected, 2 to optimize
+ITR: Step 2a: resolving 2/2 functions
+ITR: 0 iterations, 2 dispatches remaining
+Main pipeline complete
+ABI recovery complete
+Post-ABI deobfuscation complete
+Late discovery round 1: 4 new target(s)
+WARNING: call target 0x140004584 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x14000457c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004544 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004540 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004234 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x14000481c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004404 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004538 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004554 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400045a0 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004574 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004578 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004550 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004570 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004754 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x14000474c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400045c4 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004bec is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004ca8 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400042ae is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004313 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004353 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400043a8 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004cba is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400043d1 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004cae is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400045bc is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400047bc is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140004848 is beyond the CRT boundary and has no known name; lifting its body
+Late discovery round 1 complete
+Late discovery round 2: 9 new target(s)
+WARNING: call target 0x140004884 is beyond the CRT boundary and has no known name; lifting its body
+Late discovery round 2 complete
+Indirect call translation: 4 call(s), 30 target(s)
+1 call edge(s) of the original were folded away; see !pkb.elided_calls
+Image data layout: 2 section globals
+Rounding calls inlined: 1
+LIFT_REPORT functions=55 no_signature=0 ret_by_vote=4 variadic=1 state_fallback=34 unresolved_indirect=4 guessed_arity_calls=3 speculative_arg_loads=0 raw_image_constants=1 unsupported_insn_classes=0 unnamed_externals=0 crt_startup=auto:off
+Done.

@@ -1,0 +1,16 @@
+Lifting function at VA 0x140001010
+Loaded PE: image_base=0x140000000 code_sections=1
+  code: 0x140001000 (4284 bytes)
+Parsed .pdata: 1 unique handler(s)
+CRT boundary: 0x140001568, 10 user function(s), 22 external function(s)
+Lifting complete
+ITR iter 0: 1 affected, 1 to optimize
+ITR: Step 2a: resolving 1/1 functions
+ITR: 0 iterations, 1 dispatches remaining
+Main pipeline complete
+ABI recovery complete
+Post-ABI deobfuscation complete
+Indirect call translation: 1 call(s), 1 target(s)
+Rounding calls inlined: 2
+LIFT_REPORT functions=7 no_signature=0 ret_by_vote=4 variadic=1 state_fallback=7 unresolved_indirect=1 guessed_arity_calls=1 speculative_arg_loads=0 raw_image_constants=0 unsupported_insn_classes=0 unnamed_externals=0 crt_startup=auto:off
+Done.

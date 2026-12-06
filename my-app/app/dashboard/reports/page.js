@@ -1,54 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import useSWR from "swr";
+import { fetcher } from "@/lib/api/fetcher";
+import { useJobStream } from "@/lib/hooks/use-job-stream";
 
 function statusClass(status) {
-  if (status === "completed") return "text-green-400";
-  if (status === "failed") return "text-red-400";
-  if (status === "processing") return "text-yellow-400";
-  return "text-gray-300";
+  if (status === "completed") return "text-ok";
+  if (status === "failed") return "text-err";
+  if (status === "processing") return "text-warn";
+  return "text-fg-1";
 }
 
 export default function ReportsPage() {
-  const [jobs, setJobs] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadJobs() {
-      try {
-        const response = await fetch("/api/jobs", { cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data?.message || "Failed to load jobs.");
-        }
-
-        if (isMounted) {
-          setJobs(data.jobs || []);
-          setError("");
-        }
-      } catch (err) {
-        if (isMounted) {
-          setError(err.message || "Failed to load jobs.");
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    loadJobs();
-    const interval = setInterval(loadJobs, 5000);
-
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, []);
+  // Same cache as the jobs pages; the shared live stream refreshes it.
+  const { data, error: loadError, isLoading } = useSWR("/api/jobs", fetcher);
+  useJobStream({ showToasts: false });
+  const jobs = useMemo(() => data?.jobs || [], [data]);
+  const error = loadError ? loadError.message || "Failed to load jobs." : "";
 
   const reportJobs = useMemo(
     () => jobs.filter((job) => job.status === "completed" || job.status === "failed"),
@@ -56,26 +26,26 @@ export default function ReportsPage() {
   );
 
   return (
-    <div className="px-8 py-10">
+    <div className="px-6 py-6 lg:px-8">
       <div className="mb-8">
-        <h2 className="text-3xl font-bold tracking-wide">Reports</h2>
-        <p className="mt-2 text-sm text-gray-400">
+        <h1 className="text-2xl font-semibold">Reports</h1>
+        <p className="mt-2 text-sm text-fg-2">
           View summary reports generated from analysis jobs.
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900">
+      <div className="overflow-hidden rounded-lg border border-line bg-bg-1">
         {isLoading ? (
-          <p className="px-4 py-4 text-sm text-gray-400">Loading reports...</p>
+          <p className="px-4 py-4 text-sm text-fg-2">Loading reports...</p>
         ) : error ? (
-          <p className="px-4 py-4 text-sm text-red-400">{error}</p>
+          <p role="alert" className="px-4 py-4 text-sm text-err">{error}</p>
         ) : reportJobs.length === 0 ? (
-          <p className="px-4 py-4 text-sm text-gray-400">
+          <p className="px-4 py-4 text-sm text-fg-2">
             No completed jobs yet. Submit a binary from New Analysis.
           </p>
         ) : (
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-800 bg-zinc-950/80 text-gray-300">
+            <thead className="border-b border-line bg-bg-2 text-dense text-fg-2">
               <tr>
                 <th className="px-4 py-3">Job ID</th>
                 <th className="px-4 py-3">File</th>
@@ -86,11 +56,11 @@ export default function ReportsPage() {
             </thead>
             <tbody>
               {reportJobs.map((job) => (
-                <tr key={job.id} className="border-b border-zinc-900 text-gray-200">
+                <tr key={job.id} className="border-b border-line text-fg-0">
                   <td className="px-4 py-3">
                     <Link
                       href={`/dashboard/reports/${job.id}`}
-                      className="text-red-300 hover:text-red-200 hover:underline"
+                      className="text-fg-1 underline decoration-line-strong underline-offset-2 transition-colors duration-(--dur-fast) hover:text-fg-0 hover:decoration-fg-muted"
                     >
                       {job.id}
                     </Link>
@@ -105,7 +75,7 @@ export default function ReportsPage() {
                   <td className="px-4 py-3">
                     <Link
                       href={`/dashboard/reports/${job.id}`}
-                      className="rounded border border-zinc-700 px-3 py-1.5 text-xs hover:border-red-600/60 hover:bg-red-600/5"
+                      className="rounded border border-line-strong px-3 py-1.5 text-xs hover:border-line-strong hover:bg-bg-hover"
                     >
                       Open
                     </Link>

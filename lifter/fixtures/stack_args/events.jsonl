@@ -1,0 +1,13 @@
+{"kind":"run_started","message":"pkb-lift started","payload":{"input":"input.bin"},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":1,"severity":"info","timestamp_ms":1796563528775}
+{"kind":"input_load_started","message":"loading input","payload":{},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":2,"severity":"info","timestamp_ms":1796563528775}
+{"kind":"input_load_completed","message":"PE input loaded","payload":{"code_sections":1,"image_base":"0x140000000","mode":"pe"},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":3,"severity":"info","timestamp_ms":1796563528775}
+{"kind":"lifting_started","message":"lifting started","payload":{},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":4,"severity":"info","timestamp_ms":1796563528964}
+{"kind":"lifting_completed","message":"lifting complete","payload":{},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":5,"severity":"info","timestamp_ms":1796563528969}
+{"kind":"pipeline_started","message":"main pipeline started","payload":{},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":6,"severity":"info","timestamp_ms":1796563528970}
+{"kind":"pipeline_completed","message":"main pipeline completed","payload":{},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":7,"severity":"info","timestamp_ms":1796563529102}
+{"kind":"abi_recovery_started","message":"abi recovery started","payload":{},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":8,"severity":"info","timestamp_ms":1796563529103}
+{"kind":"abi_recovery_completed","message":"abi recovery completed","payload":{},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":9,"severity":"info","timestamp_ms":1796563529157}
+{"kind":"post_abi_deobf_completed","message":"post-ABI deobfuscation completed","payload":{},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":10,"severity":"info","timestamp_ms":1796563529161}
+{"kind":"output_write_started","message":"writing final output","payload":{"path":"out/clean.ll"},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":11,"severity":"info","timestamp_ms":1796563529169}
+{"kind":"output_write_completed","message":"output write complete","payload":{"path":"out/clean.ll"},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":12,"severity":"info","timestamp_ms":1796563529169}
+{"kind":"run_done","message":"completed","payload":{"output_file":"out/clean.ll","status":"success"},"run_id":"run_1796563528775_38787_input.bin","schema_version":1,"seq":13,"severity":"info","timestamp_ms":1796563529169}

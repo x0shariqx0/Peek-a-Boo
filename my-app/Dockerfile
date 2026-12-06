@@ -1,4 +1,4 @@
-ARG NODE_VERSION=20-slim
+ARG NODE_VERSION=22-slim
 
 FROM node:${NODE_VERSION} AS dependencies
 
@@ -6,14 +6,24 @@ WORKDIR /app
 
 COPY package.json yarn.lock* package-lock.json* pnpm-lock.yaml* .npmrc* ./
 
-RUN if [ -f package-lock.json ]; then \
-  npm ci --include=dev --no-audit --no-fund; \
+# Retries and long timeouts keep slow or flaky networks from killing npm
+# ("Exit handler never called"). The cache mount keeps downloaded tarballs
+# between builds, so a retry resumes instead of starting over.
+ENV NPM_CONFIG_FETCH_RETRIES=5 \
+    NPM_CONFIG_FETCH_RETRY_MINTIMEOUT=20000 \
+    NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT=120000 \
+    NPM_CONFIG_FETCH_TIMEOUT=600000 \
+    NPM_CONFIG_MAXSOCKETS=4
+
+RUN --mount=type=cache,target=/root/.npm \
+  if [ -f package-lock.json ]; then \
+    npm ci --include=dev --no-audit --no-fund --prefer-offline; \
   elif [ -f yarn.lock ]; then \
-  corepack enable yarn && yarn install --frozen-lockfile; \
+    corepack enable yarn && yarn install --frozen-lockfile; \
   elif [ -f pnpm-lock.yaml ]; then \
-  corepack enable pnpm && pnpm install --frozen-lockfile; \
+    corepack enable pnpm && pnpm install --frozen-lockfile; \
   else \
-  npm install; \
+    npm install; \
   fi
 
 FROM node:${NODE_VERSION} AS builder
@@ -27,13 +37,13 @@ ENV PATH="/app/node_modules/.bin:$PATH"
 ENV NODE_ENV=production
 
 RUN if [ -f package-lock.json ]; then \
-  npm run build; \
+    npm run build; \
   elif [ -f yarn.lock ]; then \
-  corepack enable yarn && yarn build; \
+    corepack enable yarn && yarn build; \
   elif [ -f pnpm-lock.yaml ]; then \
-  corepack enable pnpm && pnpm build; \
+    corepack enable pnpm && pnpm build; \
   else \
-  npm run build; \
+    npm run build; \
   fi
 
 FROM node:${NODE_VERSION} AS runner

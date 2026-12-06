@@ -1,28 +1,20 @@
-import { cookies } from "next/headers";
-import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/auth/index";
+import { getSessionUser } from "@/lib/session/index";
 import { apiError, apiSuccess } from "@/lib/api/response";
 
 export const runtime = "nodejs";
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(AUTH_COOKIE_NAME)?.value;
-
-  if (!token) {
-    return apiError("Unauthorized.", 401, "UNAUTHORIZED");
-  }
-
-  const payload = verifyJwt(token);
-  if (!payload) {
+  const user = await getSessionUser();
+  if (!user) {
     return apiError("Unauthorized.", 401, "UNAUTHORIZED");
   }
 
   return apiSuccess({
     user: {
-      id: payload.sub,
-      email: payload.email,
-      fullName: payload.fullName,
-      role: payload.role === "admin" ? "admin" : "user",
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
     },
   });
 }

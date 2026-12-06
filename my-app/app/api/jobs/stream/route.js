@@ -1,35 +1,29 @@
-import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/auth/index";
+import { isFamilyActive } from "@/lib/auth/sessions";
+import { getRequestUser } from "@/lib/session/index";
 import { listJobsByUser } from "@/lib/jobs/store";
+import { resumeLiftPollers } from "@/lib/jobs/lift";
+import { diffLiftProgress } from "@/lib/lift/progress";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
-  const token =
-    request.cookies.get(AUTH_COOKIE_NAME)?.value ||
-    request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-
-  if (!token) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-
-  const payload = verifyJwt(token);
-  if (!payload?.sub) {
+  const user = await getRequestUser(request);
+  if (!user) {
     return new Response(JSON.stringify({ error: "Invalid or expired session" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
   }
 
-  const userId = payload.sub;
+  const userId = user.id;
+  resumeLiftPollers();
   const encoder = new TextEncoder();
 
   let isClosed = false;
   let pollInterval = null;
   let keepAliveInterval = null;
+  let sessionInterval = null;
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -63,6 +57,10 @@ export async function GET(request) {
           clearInterval(keepAliveInterval);
           keepAliveInterval = null;
         }
+        if (sessionInterval) {
+          clearInterval(sessionInterval);
+          sessionInterval = null;
+        }
         try {
           controller.close();
         } catch {
@@ -80,6 +78,8 @@ export async function GET(request) {
 
       // Track last-known statuses to emit only actual state transitions
       const lastKnownStatuses = new Map();
+      // Last lift progress sent per job (lift-progress events)
+      const lastLiftProgress = new Map();
 
       const checkJobs = async () => {
         if (isClosed) return;
@@ -101,6 +101,10 @@ export async function GET(request) {
             }
           }
 
+          for (const progress of diffLiftProgress(lastLiftProgress, jobs)) {
+            sendEvent("lift-progress", progress);
+          }
+
           if (changedJobs.length > 0) {
             sendEvent("job_update", {
               timestamp: new Date().toISOString(),
@@ -109,7 +113,8 @@ export async function GET(request) {
             });
           }
         } catch (err) {
-          sendComment(`error: ${err?.message || "db_poll_failed"}`);
+          console.error("[jobs/stream] poll failed:", err?.message);
+          sendComment("error: db_poll_failed");
         }
       };
 
@@ -119,6 +124,16 @@ export async function GET(request) {
       keepAliveInterval = setInterval(() => {
         sendComment("keepalive");
       }, 15000);
+      // S2: the stream outlives the access token. End it when the session
+      // ends (logout, revoke-all, password change); EventSource reconnects
+      // with the current cookie if the session is still valid.
+      sessionInterval = setInterval(async () => {
+        try {
+          if (!(await isFamilyActive(user.sid, userId))) cleanup();
+        } catch {
+          // Keep the stream on a transient database error.
+        }
+      }, 30000);
     },
     cancel() {
       isClosed = true;
@@ -129,6 +144,10 @@ export async function GET(request) {
       if (keepAliveInterval) {
         clearInterval(keepAliveInterval);
         keepAliveInterval = null;
+      }
+      if (sessionInterval) {
+        clearInterval(sessionInterval);
+        sessionInterval = null;
       }
     },
   });

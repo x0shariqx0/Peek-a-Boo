@@ -1,0 +1,8 @@
+{
+  "name": "stack_args",
+  "input_sha256": "0336f5ca634ac6401d0370e4295c6e414e9e29260fbf0b82af9a7d5980e0a505",
+  "input_size": 11264,
+  "root_va": "0x140001010",
+  "recorded_with": "--deobfuscate --resolve-targets --refine-signatures --ipcp --resolve-exceptions",
+  "recorded_by": "pkb-lift (real lifter), run on the host"
+}

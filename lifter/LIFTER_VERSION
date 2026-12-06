@@ -1,0 +1,9 @@
+commit=dummy
+dirty=no
+build_date=2026-12-06T13:58:18Z
+staged_date=2026-12-06T13:58:18Z
+llvm_package=none (dummy lifter does not use LLVM)
+llvm_lib=none
+binary_sha256=d1c02187e8c6e33611061ef39b6fa1a10c3d6c8ffc693a8c5042b72c7dd71512
+canary=orig_01_abi_strings_crt.exe
+canary_main_va=0x140001138

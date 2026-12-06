@@ -1,33 +1,53 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/auth/index";
+import { REFRESH_COOKIE_NAME } from "@/lib/auth/index";
+import { getSessionUser } from "@/lib/session/index";
 import DashboardNav from "./_components/dashboard-nav";
+import SessionKeeper from "./_components/session-keeper";
+
+export const metadata = {
+  title: { absolute: "Dashboard · PEEK-A-BOO" },
+};
+
+/** Same-site paths only; proxy.js passes the requested path in x-pkb-path. */
+function currentPath(value) {
+  return typeof value === "string" && value.startsWith("/dashboard") && !value.startsWith("//")
+    ? value
+    : "/dashboard";
+}
 
 export default async function DashboardLayout({ children }) {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(AUTH_COOKIE_NAME)?.value;
+  const user = await getSessionUser();
 
-  if (!token) {
-    redirect("/login");
-  }
-
-  const payload = verifyJwt(token);
-  if (!payload) {
+  if (!user) {
+    // S2: access tokens last 15 minutes. With a refresh token, rotate it and
+    // come back once; pkb_refreshed stops a loop if that did not help.
+    const cookieStore = await cookies();
+    if (cookieStore.get(REFRESH_COOKIE_NAME)?.value && !cookieStore.get("pkb_refreshed")) {
+      const path = currentPath((await headers()).get("x-pkb-path"));
+      redirect(`/api/auth/refresh?next=${encodeURIComponent(path)}`);
+    }
     redirect("/login");
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 text-zinc-900 dark:bg-black dark:text-white transition-colors duration-200">
-      <div className="mx-auto flex min-h-screen max-w-7xl">
+    <div className="min-h-screen bg-bg-0 text-fg-0">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-sm bg-bg-2 px-3 py-2 text-dense text-fg-0 focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+      >
+        Skip to content
+      </a>
+      <SessionKeeper />
+      <div className="mx-auto flex min-h-screen max-w-[1920px] flex-col lg:flex-row">
         <DashboardNav
-          fullName={payload.fullName || ""}
-          role={payload.role === "admin" ? "admin" : "user"}
+          fullName={user.fullName || ""}
+          role={user.role}
         />
-        <section className="flex-1 border-l border-red-600/30 bg-gradient-to-b from-slate-100 to-white dark:from-zinc-950 dark:to-black transition-colors duration-200">
+        <main id="main" tabIndex={-1} className="pkb-canvas min-w-0 flex-1 bg-bg-0 outline-none">
           {children}
-        </section>
+        </main>
       </div>
-    </main>
+    </div>
   );
 }
-

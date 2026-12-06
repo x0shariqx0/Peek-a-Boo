@@ -50,57 +50,60 @@ export default function PasswordSettingsPage() {
   };
 
   return (
-    <div className="px-8 py-10">
-      <div className="mb-8">
-        <p className="text-xs uppercase tracking-[0.3em] text-red-500">
-          Security Settings
-        </p>
-        <h2 className="mt-2 text-3xl font-bold tracking-wide">
+    <div className="px-6 py-6 lg:px-8">
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold">
           Change your password
-        </h2>
-        <p className="mt-2 text-sm text-gray-400">
+        </h1>
+        <p className="mt-2 text-sm text-fg-2">
           Choose a strong password with at least 8 characters.
         </p>
       </div>
 
-      <div className="max-w-2xl rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-6 shadow-xl">
+      <div className="max-w-2xl rounded-lg border border-line bg-bg-1 p-6">
         <form className="space-y-5" onSubmit={handleSubmit}>
           <div>
-            <label className="block text-sm text-gray-300 mb-1">
+            <label htmlFor="password-current" className="block text-sm text-fg-1 mb-1">
               Current password
             </label>
             <input
+              id="password-current"
+              autoComplete="current-password"
               type="password"
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
+              className="w-full rounded-md border border-control bg-bg-0 px-3 py-2 text-sm text-fg-0 outline-none transition-colors duration-(--dur-fast) placeholder:text-fg-muted focus:border-accent focus:ring-2 focus:ring-[var(--accent-ring)]"
             />
           </div>
 
           <div>
-            <label className="block text-sm text-gray-300 mb-1">
+            <label htmlFor="password-new" className="block text-sm text-fg-1 mb-1">
               New password
             </label>
             <input
+              id="password-new"
+              autoComplete="new-password"
               type="password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
+              className="w-full rounded-md border border-control bg-bg-0 px-3 py-2 text-sm text-fg-0 outline-none transition-colors duration-(--dur-fast) placeholder:text-fg-muted focus:border-accent focus:ring-2 focus:ring-[var(--accent-ring)]"
             />
           </div>
 
           <div>
-            <label className="block text-sm text-gray-300 mb-1">
+            <label htmlFor="password-confirm" className="block text-sm text-fg-1 mb-1">
               Confirm new password
             </label>
             <input
+              id="password-confirm"
+              autoComplete="new-password"
               type="password"
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
+              className="w-full rounded-md border border-control bg-bg-0 px-3 py-2 text-sm text-fg-0 outline-none transition-colors duration-(--dur-fast) placeholder:text-fg-muted focus:border-accent focus:ring-2 focus:ring-[var(--accent-ring)]"
             />
           </div>
 
@@ -108,8 +111,8 @@ export default function PasswordSettingsPage() {
             <p
               className={`text-sm ${
                 status.type === "success"
-                  ? "text-green-400"
-                  : "text-red-400"
+                  ? "text-ok"
+                  : "text-err"
               }`}
             >
               {status.message}
@@ -120,13 +123,13 @@ export default function PasswordSettingsPage() {
             <button
               type="submit"
               disabled={isSaving}
-              className="rounded bg-red-600 px-5 py-2 text-sm font-medium hover:bg-red-700 disabled:opacity-60 transition-colors cursor-pointer"
+              className="pkb-press pkb-blade cursor-pointer rounded-md bg-accent px-5 py-2 text-sm font-medium text-white hover:bg-accent-press disabled:opacity-60"
             >
               {isSaving ? "Saving..." : "Update Password"}
             </button>
             <Link
               href="/dashboard/settings"
-              className="rounded border border-red-600 px-5 py-2 text-sm hover:bg-red-600/10 transition-colors"
+              className="pkb-press rounded-md border border-line-strong bg-bg-2 px-5 py-2 text-sm font-medium text-fg-0 hover:bg-bg-hover"
             >
               Back to settings
             </Link>

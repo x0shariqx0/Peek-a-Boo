@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The pkb-lift mark. It follows the browser's colour scheme: the light
+       file (docs/brand/pkb-lift-mark-light.svg) by default, the dark one
+       when the browser chrome is dark. -->
+  <style>
+    .a { fill: #BE123C; }
+    .i { fill: #1D1813; }
+    @media (prefers-color-scheme: dark) {
+      .a { fill: #E11D48; }
+      .i { fill: #EEEFF2; }
+    }
+  </style>
+  <path class="a" d="M36 8h24v8H36z"/>
+  <path class="i" d="M36 20h24v6H36zm0 10h16v6H36z"/>
+  <path class="i" fill-rule="evenodd" d="M19 23c1.26 6.44 2.66 10.22 4.76 11.76L34.68 38.8c-6.44 1.26-10.22 2.66-11.76 4.76L19 54.4c-1.26-6.44-2.66-10.22-4.76-11.76L3.32 38.8c6.44-1.26 10.22-2.66 11.76-4.76L19 23zm0 13.16a2.52 2.52 0 1 0 0 5.04 2.52 2.52 0 0 0 0-5.04z"/>
+</svg>

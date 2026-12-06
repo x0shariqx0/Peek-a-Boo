@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { PkbMark } from "@/ui/pkb-mark";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -54,74 +55,83 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="min-h-screen bg-black text-white flex items-center justify-center">
-      <div className="w-full max-w-md border border-red-600 rounded-lg p-8 bg-gradient-to-b from-black to-zinc-900 shadow-2xl">
+    <main className="pkb-canvas flex min-h-screen items-center justify-center bg-bg-0 px-4 py-10 text-fg-0">
+      <div className="w-full max-w-md border border-line rounded-lg p-8 bg-bg-1">
         <div className="mb-8">
-          <h1 className="text-2xl font-bold tracking-wide">
-            <span className="text-red-600">Register</span>
+          <h1 className="pkb-mark flex items-center gap-2.5 text-2xl font-semibold">
+            <PkbMark className="h-7 w-7 text-fg-0" />
+            <span className="text-fg-0">Register</span>
           </h1>
-          <p className="text-sm text-gray-400 mt-1">Create your account</p>
+          <p className="text-sm text-fg-2 mt-1">Create your account</p>
         </div>
 
         <form className="space-y-5" onSubmit={handleRegister}>
           <div>
-            <label className="block text-sm text-gray-300 mb-1">
+            <label htmlFor="register-name" className="block text-sm text-fg-1 mb-1">
               Full Name
             </label>
             <input
+              id="register-name"
+              autoComplete="name"
               type="text"
               placeholder="John Doe"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
+              className="w-full rounded-md border border-control bg-bg-0 px-3 py-2 text-sm text-fg-0 outline-none transition-colors duration-(--dur-fast) placeholder:text-fg-muted focus:border-accent focus:ring-2 focus:ring-[var(--accent-ring)]"
             />
           </div>
 
           <div>
-            <label className="block text-sm text-gray-300 mb-1">Email</label>
+            <label htmlFor="register-email" className="block text-sm text-fg-1 mb-1">Email</label>
             <input
+              id="register-email"
+              autoComplete="email"
               type="email"
               placeholder="user@domain.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
+              className="w-full rounded-md border border-control bg-bg-0 px-3 py-2 text-sm text-fg-0 outline-none transition-colors duration-(--dur-fast) placeholder:text-fg-muted focus:border-accent focus:ring-2 focus:ring-[var(--accent-ring)]"
             />
           </div>
 
           <div>
-            <label className="block text-sm text-gray-300 mb-1">
+            <label htmlFor="register-password" className="block text-sm text-fg-1 mb-1">
               Password
             </label>
             <input
+              id="register-password"
+              autoComplete="new-password"
               type="password"
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               minLength={8}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
+              className="w-full rounded-md border border-control bg-bg-0 px-3 py-2 text-sm text-fg-0 outline-none transition-colors duration-(--dur-fast) placeholder:text-fg-muted focus:border-accent focus:ring-2 focus:ring-[var(--accent-ring)]"
             />
           </div>
 
           <div>
-            <label className="block text-sm text-gray-300 mb-1">
+            <label htmlFor="register-confirm" className="block text-sm text-fg-1 mb-1">
               Confirm Password
             </label>
             <input
+              id="register-confirm"
+              autoComplete="new-password"
               type="password"
               placeholder="••••••••"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               minLength={8}
               required
-              className="w-full bg-black border border-gray-700 focus:border-red-600 outline-none px-3 py-2 rounded text-sm transition-colors"
+              className="w-full rounded-md border border-control bg-bg-0 px-3 py-2 text-sm text-fg-0 outline-none transition-colors duration-(--dur-fast) placeholder:text-fg-muted focus:border-accent focus:ring-2 focus:ring-[var(--accent-ring)]"
             />
           </div>
 
           {error && (
-            <div className="rounded border border-red-800 bg-red-950/40 p-2.5 text-xs text-red-300">
+            <div role="alert" className="pkb-reveal rounded-md border border-err/40 bg-err/10 p-2.5 text-xs text-err">
               {error}
             </div>
           )}
@@ -129,21 +139,21 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full bg-red-600 hover:bg-red-700 disabled:opacity-60 py-2 rounded font-medium transition-colors cursor-pointer"
+            className="pkb-press pkb-blade w-full cursor-pointer rounded-md bg-accent py-2 font-medium text-white hover:bg-accent-press disabled:opacity-60"
           >
             {isSubmitting ? "Creating..." : "Create Account"}
           </button>
         </form>
 
-        <p className="mt-4 text-sm text-gray-400 text-center">
+        <p className="mt-4 text-sm text-fg-2 text-center">
           Already registered?{" "}
-          <Link className="text-red-500 hover:underline" href="/login">
+          <Link className="text-accent-text hover:underline" href="/login">
             Login
           </Link>
         </p>
 
-        <div className="mt-6 text-xs text-gray-500 text-center">
-          Final Year Project | Secure Binary Framework
+        <div className="mt-6 text-xs text-fg-muted text-center">
+          Final Year Project | Static Binary Lifting Tool
         </div>
       </div>
     </main>

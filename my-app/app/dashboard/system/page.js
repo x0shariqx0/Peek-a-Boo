@@ -30,40 +30,40 @@ export default async function SystemHealthPage() {
   const jobStats = buildJobStats(jobs);
 
   return (
-    <div className="px-8 py-10">
+    <div className="px-6 py-6 lg:px-8">
       <div className="mb-8">
-        <p className="text-xs uppercase tracking-widest text-gray-500">System</p>
-        <h2 className="mt-1 text-3xl font-bold tracking-wide">System Health & Logs</h2>
-        <p className="mt-2 text-sm text-gray-400">
+        <h1 className="text-2xl font-semibold">System Health & Logs</h1>
+        <p className="mt-2 text-sm text-fg-2">
           Operational overview for administrators.
         </p>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-5">
-          <p className="text-xs uppercase tracking-widest text-gray-500">Users</p>
-          <p className="mt-2 text-3xl font-semibold text-gray-100">{users.length}</p>
+      {/* Same spec-sheet strip as the dashboard and admin panel. */}
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line xl:grid-cols-4">
+        <div className="bg-bg-1 px-5 pb-4 pt-3.5">
+          <dt className="text-dense font-medium text-fg-muted">Users</dt>
+          <dd className="tabular mt-1.5 font-mono text-3xl font-semibold leading-none tracking-tight text-fg-0">{users.length}</dd>
         </div>
-        <div className="rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-5">
-          <p className="text-xs uppercase tracking-widest text-gray-500">Total Jobs</p>
-          <p className="mt-2 text-3xl font-semibold text-gray-100">{jobStats.total}</p>
+        <div className="bg-bg-1 px-5 pb-4 pt-3.5">
+          <dt className="text-dense font-medium text-fg-muted">Total Jobs</dt>
+          <dd className="tabular mt-1.5 font-mono text-3xl font-semibold leading-none tracking-tight text-fg-0">{jobStats.total}</dd>
         </div>
-        <div className="rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-5">
-          <p className="text-xs uppercase tracking-widest text-gray-500">Processing</p>
-          <p className="mt-2 text-3xl font-semibold text-gray-100">
+        <div className="bg-bg-1 px-5 pb-4 pt-3.5">
+          <dt className="text-dense font-medium text-fg-muted">Processing</dt>
+          <dd className="tabular mt-1.5 font-mono text-3xl font-semibold leading-none tracking-tight text-fg-0">
             {jobStats.processing}
-          </p>
+          </dd>
         </div>
-        <div className="rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-5">
-          <p className="text-xs uppercase tracking-widest text-gray-500">Failed</p>
-          <p className="mt-2 text-3xl font-semibold text-gray-100">{jobStats.failed}</p>
+        <div className="bg-bg-1 px-5 pb-4 pt-3.5">
+          <dt className="text-dense font-medium text-fg-muted">Failed</dt>
+          <dd className="tabular mt-1.5 font-mono text-3xl font-semibold leading-none tracking-tight text-fg-0">{jobStats.failed}</dd>
         </div>
-      </div>
+      </dl>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <div className="rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-5">
-          <h3 className="text-lg font-semibold">Service Status</h3>
-          <ul className="mt-4 space-y-2 text-sm text-gray-300">
+        <div className="rounded-lg border border-line bg-bg-1 p-5">
+          <h2 className="text-base font-semibold">Service Status</h2>
+          <ul className="mt-4 space-y-2 text-sm text-fg-1">
             <li>Web UI: Running</li>
             <li>API: Running</li>
             <li>Worker: Prototype (job state simulation)</li>
@@ -71,12 +71,12 @@ export default async function SystemHealthPage() {
           </ul>
         </div>
 
-        <div className="rounded-lg border border-red-600 bg-gradient-to-b from-black to-zinc-900 p-5">
-          <h3 className="text-lg font-semibold">Recent Activity</h3>
+        <div className="rounded-lg border border-line bg-bg-1 p-5">
+          <h2 className="text-base font-semibold">Recent Activity</h2>
           {jobs.length === 0 ? (
-            <p className="mt-4 text-sm text-gray-400">No jobs submitted yet.</p>
+            <p className="mt-4 text-sm text-fg-2">No jobs submitted yet.</p>
           ) : (
-            <div className="mt-4 rounded border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-gray-300">
+            <div className="mt-4 border-t border-line pt-3 font-mono text-xs text-fg-1">
               {jobs.slice(0, 8).map((job) => (
                 <div key={job.id}>
                   [{new Date(job.updatedAt).toLocaleTimeString()}] {job.id} {"->"}{" "}
@@ -85,7 +85,7 @@ export default async function SystemHealthPage() {
               ))}
             </div>
           )}
-          <p className="mt-3 text-xs text-gray-500">
+          <p className="mt-3 text-xs text-fg-muted">
             Note: Detailed audit log storage is not implemented in this prototype.
           </p>
         </div>

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { auditJobMiss } from "@/lib/jobs/route-helpers";
 import { findJobByIdForUser, getReportForJob } from "@/lib/jobs/store";
 import { getSessionUser } from "@/lib/session/index";
 import { apiError } from "@/lib/api/response";
+import { artifactDownloadName, contentDisposition } from "@/lib/lift/artifacts";
 
 export const runtime = "nodejs";
 
@@ -14,6 +16,7 @@ export async function GET(request, { params }) {
   const { id } = await params;
   const job = await findJobByIdForUser(id, user.id);
   if (!job) {
+    await auditJobMiss(user.id, id);
     return apiError("Job not found.", 404, "NOT_FOUND");
   }
 
@@ -28,7 +31,7 @@ export async function GET(request, { params }) {
     const report = await getReportForJob(job.reportId);
     const headers = {};
     if (download) {
-      headers["content-disposition"] = `attachment; filename="${job.id}-report.json"`;
+      headers["content-disposition"] = contentDisposition(artifactDownloadName(job.originalFilename, "triage-report.json"));
     }
     return NextResponse.json(report, { headers });
   } catch (error) {

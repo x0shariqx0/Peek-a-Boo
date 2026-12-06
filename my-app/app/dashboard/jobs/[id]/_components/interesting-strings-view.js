@@ -1,117 +1,256 @@
 "use client";
 
-export function InterestingStringsView({ strings }) {
-  if (!strings?.interesting) return null;
+import { useMemo, useState } from "react";
+import { VirtualList } from "./virtual-list";
+import { CopyButton } from "./copy-button";
 
-  const iconMap = {
-    urls: (
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-4 w-4">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9s2.015-9 4.5-9m0 18c-5.982 0-10.5-1.582-10.5-3.5M12 3c5.982 0 10.5 1.582 10.5 3.5M12 3C6.018 3 1.5 4.582 1.5 6.5" />
-      </svg>
-    ),
-    ips: (
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-4 w-4">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.129-1.125V3.375c0-.621-.508-1.125-1.129-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5m17.25 4.5H3.375m17.25 0V14.25m-17.25 0v1.5" />
-      </svg>
-    ),
-    file_paths: (
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-4 w-4">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.625-1.2h.375a.375.375 0 110 .75h-.375a.375.375 0 110-.75zm0 3h.375a.375.375 0 110 .75h-.375a.375.375 0 110-.75zm0 3h.375a.375.375 0 110 .75h-.375a.375.375 0 110-.75z" />
-      </svg>
-    ),
-    registry_keys: (
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-4 w-4">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
-      </svg>
-    ),
-    suspicious_apis: (
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-4 w-4">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M14.25 9.75L16.5 12l-2.25 2.25m-4.5 0L7.5 12l2.25-2.25M6 20.25h12A2.25 2.25 0 0020.25 18V6A2.25 2.25 0 0018 3.75H6A2.25 2.25 0 003.75 6v12A2.25 2.25 0 006 20.25z" />
-      </svg>
-    ),
-  };
+// Display order and labels; keys match strings_intel.CATEGORY_WEIGHT.
+// "ips" is the pre-v2 key for ip_addresses and is folded into it.
+const CATEGORIES = [
+  ["urls", "URLs"],
+  ["ip_addresses", "IPs"],
+  ["domains", "Domains"],
+  ["commands", "Commands"],
+  ["registry_keys", "Registry"],
+  ["file_paths", "Paths"],
+  ["pdb_paths", "PDB"],
+  ["suspicious_apis", "APIs"],
+  ["user_agents", "User agents"],
+  ["emails", "Emails"],
+  ["encoded", "Encoded"],
+  ["file_names", "Files"],
+  ["guids", "GUIDs"],
+];
+const LABEL = Object.fromEntries(CATEGORIES);
 
-  const themeColor = {
-    urls: "text-blue-400 bg-blue-500/10 border-blue-500/20",
-    ips: "text-green-400 bg-green-500/10 border-green-500/20",
-    file_paths: "text-purple-400 bg-purple-500/10 border-purple-500/20",
-    registry_keys: "text-amber-400 bg-amber-500/10 border-amber-500/20",
-    suspicious_apis: "text-red-400 bg-red-500/10 border-red-500/20",
-  };
+const CAT_TONE = {
+  urls: "text-tok-type",
+  ip_addresses: "text-tok-type",
+  domains: "text-tok-type",
+  commands: "text-accent-text",
+  registry_keys: "text-tok-global",
+  file_paths: "text-tok-label",
+  pdb_paths: "text-tok-label",
+  suspicious_apis: "text-tok-keyword",
+  user_agents: "text-tok-type",
+  emails: "text-tok-string",
+  encoded: "text-tok-number",
+  file_names: "text-fg-2",
+  guids: "text-fg-2",
+};
 
+const ROW = 34;
+
+function hex(n) {
+  return n == null ? "" : `0x${n.toString(16)}`;
+}
+
+/** Normalise v2 (ranked) and pre-v2 (interesting lists only) reports. */
+function toRows(strings) {
+  if (Array.isArray(strings?.ranked) && strings.ranked.length) return strings.ranked;
+  const rows = [];
+  for (const [cat, values] of Object.entries(strings?.interesting || {})) {
+    const key = cat === "ips" ? "ip_addresses" : cat;
+    for (const v of values || []) rows.push({ value: v, category: key, score: null, tags: [], offset: null, section: null });
+  }
+  return rows;
+}
+
+function Highlight({ text, query }) {
+  if (!query) return text;
+  const i = text.toLowerCase().indexOf(query.toLowerCase());
+  if (i < 0) return text;
   return (
-    <details className="group/tray rounded-lg border border-zinc-800 bg-zinc-950 [&_summary::-webkit-details-marker]:hidden">
-      <summary className="flex cursor-pointer items-center justify-between p-5 font-semibold text-gray-200 hover:bg-zinc-900 transition-colors">
-        <h3 className="text-lg flex items-center gap-2">
-          <div className="flex items-center justify-center rounded bg-purple-600/20 p-1.5">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="h-4 w-4 text-purple-400">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-            </svg>
-          </div>
-          Interesting Strings Extracted
-        </h3>
-        <div className="flex h-6 w-6 items-center justify-center rounded border border-zinc-700 bg-zinc-800 text-lg font-mono leading-none transition-colors group-open/tray:after:content-['-'] after:content-['+'] text-zinc-400 group-open/tray:text-red-500"></div>
-      </summary>
-      <div className="border-t border-zinc-800 p-5 bg-zinc-950/30">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {Object.entries(strings.interesting).map(([category, items]) => {
-            if (!items || items.length === 0) return null;
-
-            const categoryStyle = themeColor[category] || "text-zinc-400 bg-zinc-500/10 border-zinc-500/20";
-            const textClass = categoryStyle.split(" ")[0];
-            const headerBg = categoryStyle.split(" ")[1] || "bg-zinc-800/30";
-
-            return (
-              <div
-                key={category}
-                className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/40 overflow-hidden shadow-inner"
-              >
-                <div
-                  className={`flex items-center justify-between px-4 py-3 border-b border-zinc-800/50 ${headerBg}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className={textClass}>
-                      {iconMap[category] || (
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-4 w-4">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-                        </svg>
-                      )}
-                    </span>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-                      {category.replace("_", " ")}
-                    </h4>
-                  </div>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-black/40 text-zinc-500 border border-zinc-800">
-                    {items.length}
-                  </span>
-                </div>
-                <div className="p-4 max-h-[300px] overflow-y-auto space-y-2">
-                  {items.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className={`group relative flex items-center justify-between gap-3 p-2.5 rounded-lg border bg-zinc-950/50 hover:bg-zinc-950 transition-all ${categoryStyle}`}
-                    >
-                      <span className="font-mono text-[11px] break-all leading-relaxed">
-                        {item}
-                      </span>
-                      <button
-                        onClick={() => navigator.clipboard.writeText(item)}
-                        className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-zinc-800 text-zinc-500 hover:text-zinc-300 transition-all shrink-0 cursor-pointer"
-                        title="Copy to clipboard"
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="h-3.5 w-3.5">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
-                        </svg>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </details>
+    <>
+      {text.slice(0, i)}
+      <mark className="rounded-[2px] bg-accent-weak px-px text-fg-0">{text.slice(i, i + query.length)}</mark>
+      {text.slice(i + query.length)}
+    </>
   );
 }
 
+/** Ranked indicators with category tabs, search, and the full string list. */
+export function InterestingStringsView({ strings }) {
+  const [tab, setTab] = useState("top");
+  const [query, setQuery] = useState("");
+  const [hideCommon, setHideCommon] = useState(true);
+
+  const rows = useMemo(() => toRows(strings), [strings]);
+  const ranked = Boolean(strings?.ranked?.length);
+  const counts = useMemo(() => {
+    const c = {};
+    for (const r of rows) {
+      if (hideCommon && r.tags?.includes("common")) continue;
+      c[r.category] = (c[r.category] || 0) + 1;
+    }
+    return c;
+  }, [rows, hideCommon]);
+
+  const q = query.trim().toLowerCase();
+  const visible = useMemo(() => {
+    if (tab === "all") return (strings?.all || []).filter((s) => !q || s.toLowerCase().includes(q));
+    return rows.filter(
+      (r) =>
+        (tab === "top" ? r.score == null || r.score >= 50 : r.category === tab) &&
+        !(hideCommon && r.tags?.includes("common")) &&
+        (!q || r.value.toLowerCase().includes(q))
+    );
+  }, [rows, strings, tab, q, hideCommon]);
+
+  if (!strings) return null;
+  const topCount = rows.filter((r) => (r.score == null || r.score >= 50) && !(hideCommon && r.tags?.includes("common"))).length;
+  const tabs = [
+    ["top", ranked ? "Top indicators" : "Indicators", topCount],
+    ...CATEGORIES.filter(([k]) => counts[k]).map(([k, label]) => [k, label, counts[k]]),
+    ["all", "All strings", strings.all?.length || 0],
+  ];
+  const stored = strings.all?.length || 0;
+  const capped = stored > 0 && strings.total_count > stored;
+  const extracted = (strings.ascii_count || 0) + (strings.wide_count || 0);
+  const download = () => {
+    const blob = new Blob([`${(strings.all || []).join("\n")}\n`], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "strings.txt";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 0);
+  };
+
+  return (
+    <section className="rounded-lg border border-line bg-bg-1" aria-labelledby="strings-title">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h2 id="strings-title" className="text-base font-semibold">
+            Strings &amp; indicators
+          </h2>
+          <span
+            className="tabular font-mono text-xs text-fg-muted"
+            title={`${strings.ascii_count?.toLocaleString()} ASCII and ${strings.wide_count?.toLocaleString()} UTF-16 occurrences, before duplicates were merged`}
+          >
+            {strings.total_count?.toLocaleString()} unique of {extracted.toLocaleString()} extracted
+            {strings.noise_filtered ? ` · ${strings.noise_filtered.toLocaleString()} code-noise hidden` : ""}
+          </span>
+        </div>
+        <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto">
+          {ranked && (
+            <label className="inline-flex min-h-6 shrink-0 cursor-pointer items-center gap-1.5 text-xs text-fg-2 hover:text-fg-0">
+              <input type="checkbox" checked={hideCommon} onChange={(e) => setHideCommon(e.target.checked)} />
+              Hide runtime boilerplate
+            </label>
+          )}
+          <label className="sr-only" htmlFor="strings-filter">
+            Filter strings
+          </label>
+          <input
+            id="strings-filter"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Filter…"
+            spellCheck={false}
+            className="min-w-0 flex-1 rounded-md border border-control sm:w-48 sm:flex-none bg-bg-0 px-2 py-1 font-mono text-xs text-fg-0 outline-none transition-colors duration-(--dur-fast) placeholder:text-fg-muted focus:border-accent focus:ring-2 focus:ring-[var(--accent-ring)]"
+          />
+        </div>
+      </header>
+
+      <div role="tablist" aria-label="String categories" className="pkb-scroll-fade flex gap-1 overflow-x-auto border-b border-line px-3 py-1.5 [scrollbar-width:none]">
+        {tabs.map(([id, label, n]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`pkb-press shrink-0 rounded-md px-2.5 py-1 text-xs transition-colors duration-(--dur-fast) ${
+              tab === id ? "bg-accent-weak font-semibold text-fg-0" : "text-fg-2 hover:bg-bg-2 hover:text-fg-0"
+            }`}
+          >
+            {label}
+            <span className="tabular ml-1.5 font-mono text-label text-fg-muted">
+              {id === "all" && capped ? `${n.toLocaleString()} of ${strings.total_count.toLocaleString()}` : n.toLocaleString()}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {tab === "all" && stored > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-bg-2 px-5 py-1.5 text-xs">
+          <span className={capped ? "text-warn" : "text-fg-muted"}>
+            {capped
+              ? `Showing the first ${stored.toLocaleString()} of ${strings.total_count.toLocaleString()} unique strings, in file order. The triage report stores at most ${stored.toLocaleString()}; run strings on the sample for the rest.`
+              : `All ${stored.toLocaleString()} unique strings, in file order.`}
+          </span>
+          <button type="button" onClick={download} className="pkb-press shrink-0 rounded-sm border border-line-strong bg-bg-1 px-2 py-0.5 text-fg-1 hover:bg-bg-hover hover:text-fg-0">
+            Download {stored.toLocaleString()} as .txt
+          </button>
+        </div>
+      )}
+      {tab !== "all" && visible.length > 0 && (
+        <div aria-hidden="true" className="flex items-center gap-3 border-b border-line bg-bg-2 px-5 py-1 text-label font-semibold uppercase tracking-label text-fg-muted">
+          {ranked && <span className="w-7 shrink-0 text-right">score</span>}
+          <span className="w-20 shrink-0">type</span>
+          <span className="min-w-0 flex-1">value</span>
+          <span className="hidden w-28 shrink-0 text-right md:block">location</span>
+          <span className="w-12 shrink-0" />
+        </div>
+      )}
+      {visible.length === 0 ? (
+        <p className="px-5 py-8 text-center text-sm text-fg-muted">
+          {q ? `Nothing matches “${query}”.` : "No indicators in this category."}
+        </p>
+      ) : tab === "all" ? (
+        <VirtualList
+          label="All extracted strings"
+          count={visible.length}
+          rowHeight={26}
+          className="pkb-contain h-[420px] bg-bg-0 font-mono text-xs"
+          renderRow={(i) => (
+            <div key={i} role="listitem" className="pkb-row group flex items-center gap-3 px-5" style={{ height: 26 }}>
+              <span className="min-w-0 flex-1 truncate text-fg-1" title={visible[i]}>
+                <Highlight text={visible[i]} query={q} />
+              </span>
+              <CopyButton value={visible[i]} />
+            </div>
+          )}
+        />
+      ) : (
+        <VirtualList
+          label={`${tab === "top" ? "Top indicators" : LABEL[tab]} list`}
+          count={visible.length}
+          rowHeight={ROW}
+          className="pkb-contain max-h-[480px] bg-bg-0"
+          style={{ height: Math.min(480, visible.length * ROW) }}
+          renderRow={(i) => {
+            const r = visible[i];
+            return (
+              <div key={`${r.category}-${r.value}`} role="listitem" className="pkb-row group flex items-center gap-3 border-b border-line px-5" style={{ height: ROW }}>
+                {r.score != null && (
+                  <span className="tabular w-7 shrink-0 text-right font-mono text-label text-fg-muted" title={`Relevance ${r.score}/100`}>
+                    {r.score}
+                  </span>
+                )}
+                <span className={`w-20 shrink-0 truncate text-label font-semibold uppercase tracking-label ${CAT_TONE[r.category] || "text-fg-2"}`}>
+                  {LABEL[r.category] || r.category}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-mono text-xs text-fg-0" title={r.value}>
+                  <Highlight text={r.value} query={q} />
+                </span>
+                <span className="hidden shrink-0 gap-1 lg:flex">
+                  {(r.tags || []).map((t) => (
+                    <span key={t} className="rounded-sm bg-bg-2 px-1.5 py-px font-mono text-micro text-fg-2">
+                      {t.replace("_", " ")}
+                    </span>
+                  ))}
+                  {r.dll && <span className="rounded-sm bg-bg-2 px-1.5 py-px font-mono text-micro text-fg-muted">{r.dll}</span>}
+                </span>
+                <span className="tabular hidden w-28 shrink-0 text-right font-mono text-label text-fg-muted md:block">
+                  {r.section ? `${r.section} ` : ""}
+                  {hex(r.offset)}
+                </span>
+                <CopyButton value={r.value} />
+              </div>
+            );
+          }}
+        />
+      )}
+    </section>
+  );
+}

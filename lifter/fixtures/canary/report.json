@@ -1,0 +1,193 @@
+{
+  "cpuid_clears": 0,
+  "crt_startup": "auto:off",
+  "crt_startup_reason": "",
+  "function_count": 8,
+  "functions": [
+    {
+      "code_address_constants": 0,
+      "extra_gpr_params": 0,
+      "final_params": 0,
+      "guessed_arity_calls": 0,
+      "has_signature": true,
+      "name": "sub_140001000_native",
+      "non_standard_regs": false,
+      "raw_image_constants": 0,
+      "register_params": 4,
+      "return": "integer",
+      "return_source": "body",
+      "speculative_arg_loads": 0,
+      "stack_params": 7,
+      "state_fallback": [
+        "stack-params-past-0x28"
+      ],
+      "unresolved_indirect_calls": 0,
+      "va": "0x140001000",
+      "variadic": false,
+      "xmm_params": 0
+    },
+    {
+      "code_address_constants": 0,
+      "extra_gpr_params": 5,
+      "final_params": 4,
+      "guessed_arity_calls": 0,
+      "has_signature": true,
+      "name": "sub_140001008_native",
+      "non_standard_regs": true,
+      "raw_image_constants": 0,
+      "register_params": 4,
+      "return": "integer",
+      "return_source": "body",
+      "speculative_arg_loads": 0,
+      "stack_params": 6,
+      "state_fallback": [
+        "stack-params-past-0x28",
+        "non-standard-registers"
+      ],
+      "unresolved_indirect_calls": 0,
+      "va": "0x140001008",
+      "variadic": false,
+      "xmm_params": 0
+    },
+    {
+      "code_address_constants": 0,
+      "extra_gpr_params": 6,
+      "final_params": 8,
+      "guessed_arity_calls": 0,
+      "has_signature": true,
+      "name": "sub_140001058_native",
+      "non_standard_regs": true,
+      "raw_image_constants": 0,
+      "register_params": 4,
+      "return": "integer",
+      "return_source": "body",
+      "speculative_arg_loads": 0,
+      "stack_params": 5,
+      "state_fallback": [
+        "stack-params-past-0x28",
+        "non-standard-registers"
+      ],
+      "unresolved_indirect_calls": 0,
+      "va": "0x140001058",
+      "variadic": false,
+      "xmm_params": 0
+    },
+    {
+      "code_address_constants": 0,
+      "extra_gpr_params": 6,
+      "final_params": 0,
+      "guessed_arity_calls": 0,
+      "has_signature": true,
+      "name": "sub_140001138_native",
+      "non_standard_regs": true,
+      "raw_image_constants": 0,
+      "register_params": 4,
+      "return": "integer",
+      "return_source": "body",
+      "speculative_arg_loads": 0,
+      "stack_params": 0,
+      "state_fallback": [
+        "non-standard-registers"
+      ],
+      "unresolved_indirect_calls": 0,
+      "va": "0x140001138",
+      "variadic": false,
+      "xmm_params": 0
+    },
+    {
+      "code_address_constants": 0,
+      "extra_gpr_params": 5,
+      "final_params": 6,
+      "guessed_arity_calls": 0,
+      "has_signature": true,
+      "name": "sub_14000115c_native",
+      "non_standard_regs": true,
+      "raw_image_constants": 0,
+      "register_params": 4,
+      "return": "integer",
+      "return_source": "body",
+      "speculative_arg_loads": 0,
+      "stack_params": 12,
+      "state_fallback": [
+        "stack-params-past-0x28",
+        "non-standard-registers"
+      ],
+      "unresolved_indirect_calls": 0,
+      "va": "0x14000115C",
+      "variadic": true,
+      "xmm_params": 0
+    },
+    {
+      "code_address_constants": 0,
+      "extra_gpr_params": 5,
+      "final_params": 7,
+      "guessed_arity_calls": 0,
+      "has_signature": true,
+      "name": "sub_14000119c_native",
+      "non_standard_regs": true,
+      "raw_image_constants": 0,
+      "register_params": 4,
+      "return": "integer",
+      "return_source": "body",
+      "speculative_arg_loads": 0,
+      "stack_params": 12,
+      "state_fallback": [
+        "stack-params-past-0x28",
+        "non-standard-registers"
+      ],
+      "unresolved_indirect_calls": 0,
+      "va": "0x14000119C",
+      "variadic": true,
+      "xmm_params": 0
+    },
+    {
+      "code_address_constants": 0,
+      "extra_gpr_params": 6,
+      "final_params": 1,
+      "guessed_arity_calls": 0,
+      "has_signature": true,
+      "name": "sub_1400011bc_native",
+      "non_standard_regs": true,
+      "raw_image_constants": 0,
+      "register_params": 1,
+      "return": "integer",
+      "return_source": "body",
+      "speculative_arg_loads": 0,
+      "stack_params": 0,
+      "state_fallback": [
+        "non-standard-registers"
+      ],
+      "unresolved_indirect_calls": 0,
+      "va": "0x1400011BC",
+      "variadic": false,
+      "xmm_params": 0
+    },
+    {
+      "code_address_constants": 0,
+      "extra_gpr_params": 5,
+      "final_params": 4,
+      "guessed_arity_calls": 0,
+      "has_signature": true,
+      "name": "sub_1400012b8_native",
+      "non_standard_regs": true,
+      "raw_image_constants": 0,
+      "register_params": 4,
+      "return": "integer",
+      "return_source": "body",
+      "speculative_arg_loads": 0,
+      "stack_params": 6,
+      "state_fallback": [
+        "stack-params-past-0x28",
+        "non-standard-registers"
+      ],
+      "unresolved_indirect_calls": 0,
+      "va": "0x1400012B8",
+      "variadic": false,
+      "xmm_params": 0
+    }
+  ],
+  "input": "/home/kali/webcomp/Peek-a-Boo-WebReworked/PKB-lifter/canary/canary.exe",
+  "unnamed_externals": [],
+  "unsupported_instructions": [],
+  "version": 1
+}

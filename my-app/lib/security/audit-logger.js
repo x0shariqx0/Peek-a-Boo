@@ -1,15 +1,23 @@
 import crypto from "crypto";
 import { getCollection } from "../database/mongodb.js";
+import { clientIp } from "./rate-limit.js";
 
 async function auditCollection() {
   return getCollection("audit_logs");
 }
 
+/**
+ * Client details for audit entries (S11). The address comes from clientIp(),
+ * which trusts X-Forwarded-For only behind TRUSTED_PROXY_COUNT proxies;
+ * otherwise it is "direct". A client-supplied X-Forwarded-For is kept apart
+ * as `forwardedFor`, so it is never mistaken for a verified address.
+ */
 export function extractClientInfo(request) {
-  const forwarded = request.headers?.get?.("x-forwarded-for");
-  const ipAddress = forwarded ? forwarded.split(",")[0].trim() : "127.0.0.1";
-  const userAgent = request.headers?.get?.("user-agent") || "unknown";
-  return { ipAddress, userAgent };
+  const ipAddress = request.headers?.get ? clientIp(request) : "unknown";
+  const userAgent = (request.headers?.get?.("user-agent") || "unknown").slice(0, 300);
+  const rawForwarded = request.headers?.get?.("x-forwarded-for");
+  const forwardedFor = ipAddress === "direct" && rawForwarded ? rawForwarded.slice(0, 200) : undefined;
+  return { ipAddress, userAgent, ...(forwardedFor ? { forwardedFor } : {}) };
 }
 
 /**
@@ -28,6 +36,7 @@ export async function logAuditEvent({
   userId = null,
   ipAddress = "unknown",
   userAgent = "unknown",
+  forwardedFor = undefined,
   status = "SUCCESS",
   details = {},
 }) {
@@ -37,6 +46,7 @@ export async function logAuditEvent({
     action,
     userId,
     ipAddress,
+    ...(forwardedFor ? { forwardedFor } : {}),
     userAgent,
     status,
     details,
@@ -84,4 +94,16 @@ export async function listAuditLogs({ userId = null, limit = 50 } = {}) {
   } catch {
     return [];
   }
+}
+
+/**
+ * A short, stable fingerprint of an e-mail for failure entries (S11), so
+ * mistyped addresses (sometimes passwords) are not stored in clear text.
+ */
+export function emailFingerprint(email) {
+  return crypto
+    .createHash("sha256")
+    .update(String(email || "").trim().toLowerCase())
+    .digest("hex")
+    .slice(0, 16);
 }

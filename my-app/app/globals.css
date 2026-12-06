@@ -1,158 +1,885 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* The theme follows the class on <html> (set before hydration), not the OS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   Design tokens — DESIGN.md (obsidian surfaces, crimson focal accent).
+   Dark is the default; html.light swaps the values. Components use the
+   tokens through the Tailwind colours registered in @theme inline below
+   (bg-bg-1, text-fg-muted, border-line, text-tok-keyword, …).
+   ========================================================================== */
+
+:root,
+html.dark {
+  color-scheme: dark;
+  /* Surfaces: canvas → pane → raised */
+  --bg-0: #09090b;
+  --bg-1: #111216;
+  --bg-2: #181a20;
+  --bg-hover: #1e2028;
+  --border: #24262e;
+  --border-strong: #33363f;
+  /* Form-control outlines: >= 3:1 against canvas, pane and raised (WCAG 1.4.11).
+     Hairlines between regions stay on --border / --border-strong. */
+  --control-border: #666a76;
+  /* Text */
+  --fg-0: #eeeff2;
+  --fg-1: #dcdee3;
+  --fg-2: #c8cad2;
+  --fg-muted: #aeb1bc;
+  --fg-faint: #989ba7;
+  /* Crimson: focal points only */
+  --accent: #e11d48;
+  --accent-press: #be123c;
+  --accent-text: #fb7185;
+  --accent-weak: rgb(225 29 72 / 0.12);
+  --accent-ring: rgb(225 29 72 / 0.45);
+  --row-hover: rgb(255 255 255 / 0.03);
+  /* Code tokens */
+  --tok-keyword: #c4a7e7;
+  --tok-type: #8fb4f0;
+  --tok-global: #e6c17a;
+  --tok-local: #c9ccd6;
+  --tok-number: #f2a07b;
+  --tok-comment: #8a8fa0;
+  --tok-label: #9ccb8a;
+  --tok-string: #7fd1e0;
+  /* Data series: PE sections in file order (dataviz reference hues, red slot
+     dropped so crimson stays the threshold/alert colour). Validated against
+     --bg-1 in each theme. */
+  --sec-1: #3987e5;
+  --sec-2: #d95926;
+  --sec-3: #199e70;
+  --sec-4: #c98500;
+  --sec-5: #d55181;
+  --sec-6: #0ca30c;
+  --sec-7: #9085e9;
+  /* Status */
+  --ok: #3dbe8b;
+  --warn: #e3a43b;
+  --err: #f0616d;
+  /* Floating layers only (toasts, menus) */
+  --float-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.6);
+  /* Ninja accents: the lantern glow in the canvas corner, the blade glint. */
+  --shadow-glow: rgb(225 29 72 / 0.07);
+  --glint: #ffe4e8;
+
+  /* Motion budget (DESIGN.md › Motion). Feedback 100-150ms, routine 200ms,
+     larger surfaces 320ms; exits run at about 70% of the entrance. The hero
+     duration is for the one landing entrance only. */
+  --dur-instant: 100ms;
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --dur-hero: 600ms;
+  --dur-exit: 120ms;
+  --dur-press: var(--dur-instant);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-exit: var(--ease-in);
+  /* The lift signal's own timings (signature motion, named so they are not
+     magic numbers): the blade draws, segments slash, loops run only in flight. */
+  --dur-draw: 420ms;
+  --dur-signal: 700ms;
+  --dur-sheen: 560ms;
+  --dur-cut: 650ms;
+  --dur-mark: 400ms;
+  --loop-spin: 0.9s;
+  --loop-breathe: 1.4s;
+  --loop-glint: 1.8s;
+  --ease-glint: cubic-bezier(0.45, 0, 0.2, 1);
+
+  --background: var(--bg-0);
+  --foreground: var(--fg-0);
+}
+
+html.light {
+  color-scheme: light;
+  --bg-0: #f4efe4;
+  --bg-1: #fbf8f1;
+  --bg-2: #efe8da;
+  --bg-hover: #e7dfcd;
+  --border: #e2d8c4;
+  --border-strong: #cdc0a6;
+  --control-border: #8f8068;
+  --fg-0: #1d1813;
+  --fg-1: #342d24;
+  --fg-2: #4a4236;
+  --fg-muted: #5e5446;
+  --fg-faint: #685e4f;
+  --accent: #be123c;
+  --accent-press: #9f1239;
+  --accent-text: #be123c;
+  --accent-weak: rgb(190 18 60 / 0.08);
+  --accent-ring: rgb(190 18 60 / 0.35);
+  --row-hover: rgb(70 50 20 / 0.045);
+  --tok-keyword: #7c3aed;
+  --tok-type: #1d4ed8;
+  --tok-global: #92400e;
+  --tok-local: #334155;
+  /* Every token >= 4.5:1 on the code canvas (#f4efe4) with margin. */
+  --tok-number: #b23a0a;
+  --tok-comment: #5a6475;
+  --tok-label: #166534;
+  --tok-string: #0b6a84;
+  --sec-1: #2a78d6;
+  --sec-2: #eb6834;
+  --sec-3: #1baf7a;
+  --sec-4: #eda100;
+  --sec-5: #e87ba4;
+  --sec-6: #008300;
+  --sec-7: #6250d6;
+  --ok: #166534;
+  --warn: #924105;
+  --err: #b91c1c;
+  --float-shadow: 0 8px 24px -10px rgb(60 42 18 / 0.2);
+  --shadow-glow: rgb(190 18 60 / 0.045);
+  --glint: #fffaf0;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg-0: var(--bg-0);
+  --color-bg-1: var(--bg-1);
+  --color-bg-2: var(--bg-2);
+  --color-bg-hover: var(--bg-hover);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-control: var(--control-border);
+  --color-fg-0: var(--fg-0);
+  --color-fg-1: var(--fg-1);
+  --color-fg-2: var(--fg-2);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-faint: var(--fg-faint);
+  --color-accent: var(--accent);
+  --color-accent-press: var(--accent-press);
+  --color-accent-text: var(--accent-text);
+  --color-accent-weak: var(--accent-weak);
+  --color-tok-keyword: var(--tok-keyword);
+  --color-tok-type: var(--tok-type);
+  --color-tok-global: var(--tok-global);
+  --color-tok-local: var(--tok-local);
+  --color-tok-number: var(--tok-number);
+  --color-tok-comment: var(--tok-comment);
+  --color-tok-label: var(--tok-label);
+  --color-tok-string: var(--tok-string);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-err: var(--err);
+  --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-code), var(--font-code-rest), ui-monospace, monospace;
+  --default-font-family: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+  --default-mono-font-family: var(--font-code), var(--font-code-rest), ui-monospace, monospace;
+}
+
+/* Legacy palette remap. Older pages use zinc/gray/black/red directly; these
+   static values pull them onto the obsidian tiers and the crimson accent
+   without touching their markup. They do not flip: the light-mode rules
+   at the end of this file handle html.light, as before. Radii are sharpened
+   and pane shadows removed (DESIGN.md: depth is tonal). */
+@theme {
+  /* Type scale (DESIGN.md, Typography). Small text on the dark canvas runs
+     one step above the Tailwind defaults: xs 13px, sm 15px. Labels are
+     12px (text-label) and micro badges 11px; code stays 13px. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
+  /* Named steps of the fixed scale that had only arbitrary values before.
+     No paired line-height: like the arbitrary text-[…] values they replace,
+     they inherit the surrounding leading. */
+  --text-micro: 0.6875rem; /* micro badges only */
+  --text-label: 0.75rem; /* field labels, table headers, captions */
+  --text-dense: 0.8125rem; /* tables, sidebars, details panes (= xs size) */
+  --text-body: 0.9375rem; /* prose (= sm size) */
+  --tracking-label: 0.06em;
+
+  --color-black: #09090b;
+  --color-zinc-50: #f4f4f6;
+  --color-zinc-100: #e6e7eb;
+  --color-zinc-200: #dadce1;
+  --color-zinc-300: #c4c7ce;
+  --color-zinc-400: #a3a6b0;
+  --color-zinc-500: #868995;
+  --color-zinc-600: #7d808c;
+  --color-zinc-700: #33363f;
+  --color-zinc-800: #24262e;
+  --color-zinc-900: #181a20;
+  --color-zinc-950: #111216;
+  --color-gray-100: #e6e7eb;
+  --color-gray-200: #dadce1;
+  --color-gray-300: #c4c7ce;
+  --color-gray-400: #a3a6b0;
+  --color-gray-500: #868995;
+  --color-gray-700: #33363f;
+  --color-red-200: #fecdd3;
+  --color-red-300: #fda4af;
+  --color-red-400: #fb7185;
+  --color-red-500: #f43f5e;
+  --color-red-600: #e11d48;
+  --color-red-700: #be123c;
+  --color-red-800: #9f1239;
+  --color-red-900: #881337;
+  --color-red-950: #4c0519;
+
+  /* Razor-sharp: 0-2px only (DESIGN.md Shapes). Dots and toggle knobs keep rounded-full. */
+  --radius-xs: 1px;
+  --radius-sm: 1px;
+  --radius: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
+
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: 0 0 #0000;
+  --shadow-lg: 0 0 #0000;
+  --shadow-xl: 0 0 #0000;
+  --shadow-2xl: 0 0 #0000;
+}
+
+/* ==========================================================================
+   Base: browser surfaces carry the design too.
+   ========================================================================== */
+
+/* The whole rem scale runs 6% above the browser default (16px to 17px):
+   larger text and controls everywhere, and still relative, so the
+   user's own browser zoom and font settings apply on top. */
+html {
+  font-size: 106.25%;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  font-family: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 450;
+  line-height: 1.5;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--accent);
+}
+
+::selection {
+  background: rgb(225 29 72 / 0.32);
+  color: var(--fg-0);
+}
+
+/* In the base layer so a control's own focus utilities (outline-none plus a
+   border/ring) override it instead of stacking a second ring. */
+@layer base {
+  /* Dark theme only: light-on-dark text reads thinner, so body runs at 480
+     and secondary tiers at 500. In the base layer, so any font-weight
+     utility on the element still wins. */
+  html:not(.light) body {
+    font-weight: 480;
+  }
+  html:not(.light) :is(.text-fg-1, .text-fg-2, .text-fg-muted, .text-fg-faint) {
+    font-weight: 500;
+  }
+
+  /* Solid crimson: >= 3:1 against every surface in both themes (WCAG 1.4.11).
+     --accent-ring (translucent) is only for input glows beside a solid border. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Checkboxes are settings, not the screen's focal action: they take the ink
+     colour so crimson stays for the one primary per view (DESIGN.md 90/10). */
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--fg-1);
+  }
+  progress {
+    accent-color: var(--accent);
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+p {
+  /* Longhand: the text-wrap shorthand also resets wrapping and would undo
+     `truncate` (nowrap) on any p or heading. */
+  text-wrap-style: pretty;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap-style: balance;
+  letter-spacing: -0.01em;
+}
+
+/* Code, hex and IR are literal text: Fira Code ligatures and contextual
+   alternates (0x -> ×, != -> ≠) are off everywhere it is used. Numbers line
+   up in columns. */
+.font-mono,
+code,
+pre,
+kbd,
+samp {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.code-view {
+  font-family: var(--font-code), var(--font-code-rest), ui-monospace, monospace;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  font-variant-numeric: tabular-nums;
+  tab-size: 4;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
-   Light Mode Theme Engine (Activated when <html class="light"> is applied)
+   Motion (DESIGN.md › Motion). transform/opacity only; exits are faster.
    ========================================================================== */
 
-html.light {
-  color-scheme: light;
+@keyframes pkb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
-html.light body {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
+@keyframes pkb-fade {
+  from {
+    opacity: 0;
+  }
 }
 
+/* Top-level result containers when their data arrives. Never on list rows.
+   backwards fill: once finished the animation is no longer in effect, so the
+   container drops its compositor effect node (no extra render pass). */
+.pkb-reveal {
+  animation: pkb-rise var(--dur-base) var(--ease-out) backwards;
+}
+
+/* Tactile press on primary actions and toggles. */
+.pkb-press {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+.pkb-press:not(:disabled):active {
+  transform: scale(0.97);
+  transition-duration: calc(var(--dur-instant) * 0.6);
+}
+
+/* Progressive disclosure: snappy reveal on open, instant collapse. */
+details[open] > .pkb-disclosure,
+header > .pkb-disclosure {
+  animation: pkb-rise var(--dur-base) var(--ease-out);
+}
+details > summary .pkb-chevron {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+details[open] > summary .pkb-chevron {
+  transform: rotate(90deg);
+}
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Status badges cross-fade their colours when a state changes. */
+.pkb-badge {
+  transition:
+    background-color var(--dur-base) var(--ease-out),
+    color var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out);
+}
+
+/* Sliding tab indicator: one 100px bar, positioned and stretched with
+   transform. will-change is set only while it moves (data-moving). */
+.pkb-tab-indicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100px;
+  height: 2px;
+  /* A blade, not a bar: tapered ends. */
+  background: linear-gradient(90deg, transparent, var(--accent) 16%, var(--accent) 84%, transparent);
+  transform-origin: 0 50%;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.pkb-tab-indicator[data-moving="true"] {
+  will-change: transform;
+}
+
+/* Signature: the in-flight blade line. A 2px crimson line drawn to the middle
+   of the active phase (translateX, set inline) with a glinting tip. It moves
+   only when the lifter reports a new phase. Static under reduced motion. */
+.pkb-lift-signal {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  background: var(--accent-weak);
+  contain: strict;
+}
+.pkb-lift-signal > span {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: translateX(-100%);
+  transition: transform var(--dur-signal) var(--ease-out);
+}
+.pkb-lift-signal > span::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 36px;
+  background: linear-gradient(90deg, transparent, var(--glint));
+  animation: pkb-breathe var(--loop-spin) ease-in-out infinite alternate;
+}
+
+/* Lift phase segments. The tint slashes in (scaleX from the left) when a
+   phase starts, the fill slashes over it when it ends, and a glint sweeps the
+   active segment so the work never looks frozen between events. */
+.pkb-phase {
+  position: relative;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--border-strong);
+}
+.pkb-phase > i {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--dur-draw) var(--ease-out);
+}
+.pkb-phase-tint {
+  background: rgb(225 29 72 / 0.4);
+}
+.pkb-phase-fill {
+  background: var(--fg-muted);
+}
+.pkb-phase[data-state="active"] > .pkb-phase-tint,
+.pkb-phase[data-state="done"] > i {
+  transform: scaleX(1);
+}
+.pkb-phase[data-state="active"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, var(--accent) 40%, var(--glint) 50%, var(--accent) 60%, transparent);
+  animation: pkb-glint var(--loop-glint) var(--ease-glint) infinite;
+}
+@keyframes pkb-glint {
+  from {
+    transform: translateX(-110%);
+  }
+  65%,
+  to {
+    transform: translateX(240%);
+  }
+}
+
+/* The shuriken spinner (in-flight lift). */
+.pkb-spin {
+  animation: pkb-spin var(--loop-spin) linear infinite;
+  transform-origin: 50% 50%;
+}
+@keyframes pkb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A label that changes with live state slides in (key it on the value). */
+.pkb-swap {
+  animation: pkb-rise var(--dur-base) var(--ease-out) backwards;
+}
+
+/* The cut: one crimson stroke across the top of a result when it lands. */
+.pkb-cut {
+  position: relative;
+}
+.pkb-cut::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent) 30%, var(--glint) 50%, var(--accent) 70%, transparent);
+  opacity: 0;
+  animation: pkb-cut var(--dur-cut) var(--ease-out) backwards;
+}
+@keyframes pkb-cut {
+  from {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+/* Primary actions: the chamfer. Top-left and bottom-right corners cut at
+   45 degrees; no radius, no border. clip-path clips outlines, so focus is
+   drawn inside the shape. A blade sheen crosses once on hover, then snaps
+   back unseen. Never loops. */
+.pkb-blade {
+  --chamfer: 7px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 0;
+  border: 0;
+  clip-path: polygon(
+    var(--chamfer) 0,
+    100% 0,
+    100% calc(100% - var(--chamfer)),
+    calc(100% - var(--chamfer)) 100%,
+    0 100%,
+    0 var(--chamfer)
+  );
+}
+.pkb-blade:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px var(--fg-0),
+    inset 0 0 0 3px var(--accent-press);
+}
+.pkb-blade::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent, rgb(255 255 255 / 0.22), transparent);
+  transform: translateX(-130%);
+}
+.pkb-blade:not(:disabled):hover::after {
+  transform: translateX(330%);
+  transition: transform var(--dur-sheen) var(--ease-out);
+}
+
+/* Landing specimen: the active-tab blade and the IR fading out at the right
+   edge (lines never wrap, as in the real viewer). */
+.pkb-specimen-blade {
+  background: linear-gradient(90deg, transparent, var(--accent) 16%, var(--accent) 84%, transparent);
+  transform-origin: 0 50%;
+}
+.pkb-specimen-code {
+  mask-image: linear-gradient(90deg, #000 calc(100% - 3rem), transparent);
+}
+
+/* The landing's one entrance (first load only): the claim rises, then the
+   specimen settles and its blade draws under the Lift tab. The headline is
+   never hidden (opacity stays 1), so the LCP is not delayed. */
+.pkb-hero-copy {
+  animation: pkb-rise-far var(--dur-hero) var(--ease-out) backwards;
+}
+.pkb-hero-specimen {
+  animation: pkb-settle var(--dur-hero) var(--ease-out) 120ms backwards;
+}
+.pkb-hero-specimen .pkb-specimen-blade {
+  animation: pkb-draw var(--dur-signal) var(--ease-out) 420ms backwards;
+}
+@keyframes pkb-rise-far {
+  from {
+    transform: translateY(12px);
+  }
+}
+@keyframes pkb-settle {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+}
+@keyframes pkb-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Brand mark: a quarter turn on hover. */
+.pkb-mark svg {
+  transition: transform var(--dur-mark) var(--ease-out);
+}
+.pkb-mark:hover svg {
+  transform: rotate(90deg);
+}
+
+/* Canvas: matte sumi ink, a flat fill (the earlier lantern glow is retired). */
+.pkb-canvas {
+  background-color: var(--bg-0);
+}
+
+/* Live status dot (queued/processing): a slow opacity breath, not a ping.
+   Kept under reduced motion too: it is opacity only and it carries state. */
+.pkb-live-dot {
+  animation: pkb-breathe var(--loop-breathe) ease-in-out infinite alternate;
+}
+@keyframes pkb-breathe {
+  to {
+    opacity: 0.35;
+  }
+}
+
+/* Copy-to-clipboard morph: the icon swaps with a quick scale/opacity. */
+.pkb-morph {
+  animation: pkb-morph var(--dur-fast) var(--ease-out);
+}
+@keyframes pkb-morph {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+/* ==========================================================================
+   Rendering isolation for dense panes (DESIGN.md › Do's).
+   ========================================================================== */
+
+/* Scroll containers whose content never affects outside layout. */
+.pkb-contain {
+  contain: content;
+}
+
+/* Long, below-the-fold result sections: skip layout/paint until near view. */
+.pkb-defer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}
+
+/* Job tab strip on narrow screens: full-bleed to the viewport edges, with the
+   ends fading out, so a tab scrolled off either side reads as "more this way"
+   instead of being clipped flat. The page gutter is 1.5rem below lg. */
+/* A horizontal scroller inside a pane: the trailing edge fades so the cut-off
+   items read as "more", not as clipped. */
+@media (max-width: 47.99rem) {
+  .pkb-scroll-fade {
+    mask-image: linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent);
+  }
+}
+
+/* Wider screens: the strip can still overflow beside the sidebar (about 1024px),
+   so its trailing edge fades the same way. Tabs never sit under the fade when
+   they fit, because the strip is much wider than its tabs then. */
+@media (min-width: 48rem) {
+  .pkb-tabstrip {
+    scrollbar-width: none;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
+  }
+}
+@media (max-width: 47.99rem) {
+  .pkb-tabstrip {
+    margin-inline: -1.5rem;
+    padding-inline: 1.5rem;
+    scroll-padding-inline: 1.5rem;
+    scrollbar-width: none;
+    mask-image: linear-gradient(90deg, transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+  }
+}
+
+/* IR/log rows: the hover tint is a background change only. */
+.pkb-row:hover {
+  background-color: var(--row-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pkb-reveal,
+  details[open] > .pkb-disclosure,
+  header > .pkb-disclosure,
+  .pkb-morph {
+    animation: pkb-fade var(--dur-instant) linear backwards;
+  }
+  .pkb-press:not(:disabled):active {
+    transform: none;
+  }
+  .pkb-tab-indicator,
+  details > summary .pkb-chevron {
+    transition-property: opacity;
+    transition-duration: var(--dur-instant);
+  }
+  .pkb-lift-signal > span,
+  .pkb-phase > i {
+    transition: none;
+  }
+  .pkb-lift-signal > span::after,
+  .pkb-phase[data-state="active"]::after,
+  .pkb-cut::before {
+    animation: none;
+  }
+  /* The busy mark stops turning but keeps a slow opacity breath, so "still
+     working" is not lost; opacity change is not motion. */
+  .pkb-spin {
+    animation: pkb-breathe var(--loop-breathe) ease-in-out infinite alternate;
+  }
+  .pkb-swap {
+    animation: pkb-fade var(--dur-instant) linear backwards;
+  }
+  .pkb-blade:not(:disabled):hover::after,
+  .pkb-mark:hover svg {
+    transform: none;
+    transition: none;
+  }
+  .pkb-hero-copy,
+  .pkb-hero-specimen .pkb-specimen-blade {
+    animation: none;
+  }
+  .pkb-hero-specimen {
+    animation: pkb-fade var(--dur-base) linear backwards;
+  }
+}
+
+/* ==========================================================================
+   Light mode for the older pages, which use the zinc/black palette directly.
+   These rules are unlayered, so they override Tailwind's layered utilities
+   without !important. They map the palette onto the tokens.
+   ========================================================================== */
+
+html.light body,
 html.light main {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
+  background-color: var(--bg-0);
+  color: var(--fg-0);
 }
 
-/* Sidebar Navigation */
 html.light aside {
-  background: linear-gradient(to bottom, #ffffff, #f1f5f9) !important;
-  border-color: #e2e8f0 !important;
-  color: #0f172a !important;
+  background: var(--bg-1);
+  border-color: var(--border);
+  color: var(--fg-0);
 }
 
-html.light aside h1 {
-  color: #0f172a !important;
-}
-
-html.light aside a {
-  border-color: #e2e8f0 !important;
-  color: #334155 !important;
-}
-
-html.light aside a:hover {
-  background-color: rgba(220, 38, 38, 0.08) !important;
-  border-color: #dc2626 !important;
-  color: #dc2626 !important;
-}
-
-/* Main Section Content Area */
-html.light section {
-  background: linear-gradient(to bottom, #f8fafc, #ffffff) !important;
-  border-color: #e2e8f0 !important;
-  color: #0f172a !important;
-}
-
-/* Dashboard Cards, Grids & Containers */
 html.light .rounded-xl,
 html.light .rounded-lg {
-  border-color: #e2e8f0 !important;
+  border-color: var(--border);
 }
 
 html.light .bg-black,
 html.light .bg-zinc-950,
 html.light .bg-zinc-900,
-html.light .bg-zinc-900\/60,
-html.light [class*="from-zinc-950"],
-html.light [class*="from-zinc-900"],
-html.light [class*="from-black"] {
-  background: #ffffff !important;
-  color: #0f172a !important;
-  box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.04) !important;
-}
-
-html.light [class*="to-black"],
-html.light [class*="to-zinc-900"],
-html.light [class*="to-zinc-950"] {
-  --tw-gradient-to: #f8fafc !important;
+html.light .bg-zinc-900\/60 {
+  background: var(--bg-1);
+  color: var(--fg-0);
 }
 
 html.light .border-zinc-800,
-html.light .border-zinc-900 {
-  border-color: #e2e8f0 !important;
+html.light .border-zinc-900,
+html.light .border-zinc-700 {
+  border-color: var(--border);
 }
 
-/* Typography & Headings */
 html.light h1,
 html.light h2,
 html.light h3,
 html.light h4 {
-  color: #0f172a !important;
+  color: var(--fg-0);
 }
 
 html.light .text-zinc-100,
 html.light .text-zinc-200,
 html.light .text-zinc-300,
+html.light .text-gray-100,
 html.light .text-gray-200,
-html.light .text-gray-300,
-html.light .text-white {
-  color: #0f172a !important;
+html.light .text-gray-300 {
+  color: var(--fg-0);
 }
 
 html.light .text-zinc-400,
 html.light .text-zinc-500,
-html.light .text-gray-400 {
-  color: #64748b !important;
+html.light .text-gray-400,
+html.light .text-gray-500 {
+  color: var(--fg-muted);
 }
 
-/* Data Tables */
+html.light .text-red-300,
+html.light .text-red-400,
+html.light .text-red-500 {
+  color: var(--accent-text);
+}
+
 html.light table thead {
-  background-color: #f1f5f9 !important;
-  color: #334155 !important;
-  border-color: #e2e8f0 !important;
+  background-color: var(--bg-2);
+  color: var(--fg-2);
+  border-color: var(--border);
 }
 
 html.light table tbody tr {
-  color: #0f172a !important;
-  border-color: #f1f5f9 !important;
+  color: var(--fg-0);
+  border-color: var(--bg-2);
 }
 
 html.light table tbody tr:hover {
-  background-color: #f8fafc !important;
+  background-color: var(--bg-0);
 }
 
-/* Input Fields & Forms */
 html.light input,
 html.light textarea,
 html.light select {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
-  border-color: #cbd5e1 !important;
+  background-color: var(--bg-1);
+  color: var(--fg-0);
+  border-color: var(--control-border);
 }
 
 html.light input:focus,
 html.light textarea:focus,
 html.light select:focus {
-  border-color: #ef4444 !important;
-  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2) !important;
+  border-color: var(--accent);
 }
 
-/* Execution Terminal Logs: Retains dark console contrast for readability */
+/* Execution terminal logs keep a dark console for readability. */
 html.light .font-mono.bg-zinc-950,
 html.light div:has(> .font-mono) > .bg-zinc-950 {
-  background-color: #0f172a !important;
-  color: #e2e8f0 !important;
+  background-color: #111216;
+  color: #e6e7eb;
 }
+
+/* Toasts (sonner) use the floating-layer tokens. */
+[data-sonner-toaster] {
+  font-family: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  background: var(--bg-2);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-0);
+  font-family: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+  box-shadow: var(--float-shadow);
+  border-radius: 2px;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
+  color: var(--fg-2);
+}
+[data-sonner-toast][data-type="success"] [data-icon] {
+  color: var(--ok);
+}
+[data-sonner-toast][data-type="error"] [data-icon] {
+  color: var(--err);
+}
+[data-sonner-toast][data-type="warning"] [data-icon] {
+  color: var(--warn);
+}
+

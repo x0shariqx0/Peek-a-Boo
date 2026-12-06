@@ -1,0 +1,8 @@
+{
+  "name": "canary",
+  "input_sha256": "b5d5ce54b0e9912f8d694a64d7d4505fdc2575b1db1f5411b63f02a07d70472a",
+  "input_size": 146944,
+  "root_va": "0x140001138",
+  "recorded_with": "--deobfuscate --resolve-targets --refine-signatures --ipcp --resolve-exceptions",
+  "recorded_by": "pkb-lift commit 4ea3150 (real lifter), run on the host, read-only use of PKB-lifter/"
+}

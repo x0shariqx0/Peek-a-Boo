@@ -1,0 +1,8 @@
+{
+  "name": "synapse",
+  "input_sha256": "76e1be9978295fea495755d7e22e80b1f3f9aa37a1b2d8deb2f410433cac2de9",
+  "input_size": 111104,
+  "root_va": "0x140014a40",
+  "recorded_with": "--deobfuscate --resolve-targets --refine-signatures --ipcp --resolve-exceptions --max-iterations=10 --crt-boundary=auto --crt-startup=auto --check-image-addresses=warn --strict-semantics=false --vector-returns --translate-indirect-calls --ipcp-closed-world=false --no-abi=false --event-detail=basic",
+  "recorded_by": "pkb-lift commit 4ea3150 (real lifter), run on the host, read-only use of PKB-lifter/"
+}

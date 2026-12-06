@@ -1,40 +1,50 @@
-import {
-  AUTH_COOKIE_NAME,
-  REFRESH_COOKIE_NAME,
-  getAuthCookieOptions,
-  getRefreshCookieOptions,
-  verifyRefreshToken,
-} from "@/lib/auth/index";
-import { revokeSession } from "@/lib/auth/sessions";
+import { AUTH_COOKIE_NAME, REFRESH_COOKIE_NAME, verifyJwt, verifyRefreshToken } from "@/lib/auth/index";
+import { familyOf, findSession, revokeFamily } from "@/lib/auth/sessions";
+import { extractClientInfo, logAuditEvent } from "@/lib/security/audit-logger";
+import { clearSessionCookies } from "@/lib/session/index";
 import { apiSuccess } from "@/lib/api/response";
 
 export const runtime = "nodejs";
 
+/**
+ * End this browser's session family (S2): the refresh token and every access
+ * token issued from it stop working at once.
+ */
 export async function POST(request) {
-  // If refresh token exists, revoke this specific session in DB
-  const refreshToken = request.cookies.get(REFRESH_COOKIE_NAME)?.value;
-  if (refreshToken) {
-    const payload = verifyRefreshToken(refreshToken);
-    if (payload?.jti) {
-      try {
-        await revokeSession(payload.jti);
-      } catch {
-        // Non-blocking
+  let familyId = null;
+  let userId = null;
+
+  const refreshPayload = verifyRefreshToken(request.cookies.get(REFRESH_COOKIE_NAME)?.value || "");
+  if (refreshPayload?.jti) {
+    try {
+      const session = await findSession(refreshPayload.jti);
+      if (session?.userId === refreshPayload.sub) {
+        familyId = familyOf(session);
+        userId = session.userId;
       }
+    } catch {
+      // Fall back to the access token below.
+    }
+  }
+  if (!familyId) {
+    const accessPayload = verifyJwt(request.cookies.get(AUTH_COOKIE_NAME)?.value || "");
+    familyId = accessPayload?.sid || null;
+    userId = accessPayload?.sub || null;
+  }
+
+  if (familyId) {
+    try {
+      await revokeFamily(familyId, "logout");
+      await logAuditEvent({
+        action: "AUTH_LOGOUT",
+        userId,
+        ...extractClientInfo(request),
+        status: "SUCCESS",
+      });
+    } catch (error) {
+      console.error("[auth/logout] could not revoke the session:", error?.message);
     }
   }
 
-  const response = apiSuccess({ loggedOut: true });
-
-  response.cookies.set(AUTH_COOKIE_NAME, "", {
-    ...getAuthCookieOptions(),
-    maxAge: 0,
-  });
-
-  response.cookies.set(REFRESH_COOKIE_NAME, "", {
-    ...getRefreshCookieOptions(),
-    maxAge: 0,
-  });
-
-  return response;
+  return clearSessionCookies(apiSuccess({ loggedOut: true }));
 }

@@ -15,7 +15,8 @@ import yaml
 
 logger = logging.getLogger(__name__)
 
-CONFIG_PATH = Path("/app/config/pipeline.yaml")
+# /app/config/pipeline.yaml in the image; resolved from this file so it also runs outside it.
+CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "pipeline.yaml"
 
 
 def _load_config() -> Dict[str, Any]:

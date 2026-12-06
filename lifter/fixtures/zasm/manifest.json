@@ -1,0 +1,8 @@
+{
+  "name": "zasm",
+  "input_sha256": "812bc52bca7905f3eca3efe62ba5ff05d4c8b8f6afe3ada73de0df9d0c8fd6f3",
+  "input_size": 14924288,
+  "root_va": "0x140a46ba0",
+  "recorded_with": "--deobfuscate --resolve-targets --refine-signatures --ipcp --resolve-exceptions",
+  "recorded_by": "pkb-lift (real lifter), run on the host"
+}

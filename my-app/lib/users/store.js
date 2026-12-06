@@ -9,16 +9,10 @@ const DEFAULT_ADMIN_FULL_NAME =
   process.env.DEFAULT_ADMIN_FULL_NAME?.trim() || "System Administrator";
 const DEFAULT_ADMIN_PASSWORD = process.env.DEFAULT_ADMIN_PASSWORD || "";
 
+// S6: no built-in admin password. Without DEFAULT_ADMIN_PASSWORD no default
+// admin is created (an existing one is kept).
 function resolveDefaultAdminPassword() {
-  if (DEFAULT_ADMIN_PASSWORD) {
-    return DEFAULT_ADMIN_PASSWORD;
-  }
-
-  if (process.env.NODE_ENV === "production") {
-    return "";
-  }
-
-  return "Admin@123456";
+  return DEFAULT_ADMIN_PASSWORD;
 }
 
 function normalizeRole(role) {
@@ -53,7 +47,20 @@ async function credentialsCollection() {
   return getCollection("credentials");
 }
 
-async function ensureDefaultAdminUser() {
+// Every request now loads its user (S2), so the default-admin check runs
+// once per process instead of once per lookup.
+let defaultAdminEnsured = null;
+function ensureDefaultAdminUser() {
+  if (!defaultAdminEnsured) {
+    defaultAdminEnsured = ensureDefaultAdminUserOnce().catch((error) => {
+      defaultAdminEnsured = null;
+      throw error;
+    });
+  }
+  return defaultAdminEnsured;
+}
+
+async function ensureDefaultAdminUserOnce() {
   const adminPassword = resolveDefaultAdminPassword();
   if (!adminPassword) {
     return;
@@ -61,13 +68,28 @@ async function ensureDefaultAdminUser() {
 
   const users = await usersCollection();
   const credentials = await credentialsCollection();
-  const existingAdmin = await users.findOne({ email: DEFAULT_ADMIN_EMAIL });
 
-  if (existingAdmin) {
-    if (existingAdmin.role !== "admin") {
+  // The seeded admin is the record with DEFAULT_ADMIN_ID, whatever its e-mail
+  // is now: it keeps (or regains) the admin role.
+  const seededAdmin = await users.findOne({ id: DEFAULT_ADMIN_ID });
+  if (seededAdmin) {
+    if (seededAdmin.role !== "admin") {
       await users.updateOne(
-        { email: DEFAULT_ADMIN_EMAIL },
+        { id: DEFAULT_ADMIN_ID },
         { $set: { role: "admin", updatedAt: new Date().toISOString() } }
+      );
+    }
+    return;
+  }
+
+  // Someone else holds the default admin e-mail. It is never promoted on the
+  // strength of the address: once the admin moves to another e-mail, anyone
+  // can register the old one, and would become admin on the next restart.
+  const emailHolder = await users.findOne({ email: DEFAULT_ADMIN_EMAIL });
+  if (emailHolder) {
+    if (emailHolder.role !== "admin") {
+      console.error(
+        `[users] ${DEFAULT_ADMIN_EMAIL} belongs to a non-admin account; it was not promoted and no default admin was created.`
       );
     }
     return;

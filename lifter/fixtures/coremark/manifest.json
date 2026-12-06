@@ -1,0 +1,8 @@
+{
+  "name": "coremark",
+  "input_sha256": "46cdcd2f9a49897b252695bcc49a31e89ff16bd3f4cfecdf2ae39b38bf152b27",
+  "input_size": 28672,
+  "root_va": "0x140001da0",
+  "recorded_with": "--deobfuscate --resolve-targets --refine-signatures --ipcp --resolve-exceptions",
+  "recorded_by": "pkb-lift (real lifter), run on the host"
+}

@@ -1,0 +1,115 @@
+Lifting function at VA 0x140014a40
+Loaded PE: image_base=0x140000000 code_sections=1
+  code: 0x140001000 (87209 bytes)
+Parsed .pdata: 4 unique handler(s)
+CRT boundary: 0x140015224, 107 user function(s), 40 external function(s)
+Auto-lifting exception handler at 0x140015f90
+WARNING: call target 0x140015f30 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015e54 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400153e0 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400154b4 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400153ac is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x14001554c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015528 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x14001646b is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015e60 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015e66 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015e7e is beyond the CRT boundary and has no known name; lifting its body
+CRT startup: lifting entry 0x140015398
+WARNING: call target 0x1400157b0 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015224 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400155ac is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015570 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015ec0 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015365 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015eba is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400152b4 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x14001570c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400158b8 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015674 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400158c0 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015ee4 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015a20 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015eb4 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015a64 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015ed8 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015730 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015ede is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400158d4 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015ec6 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015ecc is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015e48 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015591 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400155a0 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015bb0 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015884 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400155e1 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400155c9 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400156c7 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015707 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400158c8 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015ab1 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015c55 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015daf is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015e96 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x14001586c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015860 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400155e8 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015b2c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015798 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015864 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015874 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x1400158ac is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x14001556c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015a5c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015890 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015efc is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015662 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x14001575c is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015f08 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015785 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015f02 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015888 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015b58 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015ab8 is beyond the CRT boundary and has no known name; lifting its body
+CRT startup: 3 initializer(s)
+Lifting complete
+[repair] stripping alwaysinline from broken: sub_140015f90
+ITR iter 0: 22 affected, 22 to optimize
+ITR: Step 2a: resolving 22/22 functions
+ITR: lifted 1 new functions
+ITR: 0 with dispatch potential, 1 deferred
+ITR iter 1: 22 affected, 0 to optimize
+ITR: Step 2a: resolving 22/22 functions
+ITR iter 2: 21 affected, 0 to optimize
+ITR: Step 2a: resolving 21/21 functions
+ITR: 2 iterations, 258 dispatches remaining
+ITR: processing 1 deferred functions...
+ITR: deferred Step A: inlining semantics...
+ITR: Step A Phase 1: pre-expanded 1 semantics
+ITR: Step A Phase 2: 0/1
+ITR: Step A Phase 2 complete (0 skipped)
+ITR: deferred Step B...
+ITR: deferred Step B2...
+ITR: deferred Step 1: optimizing...
+ITR: deferred Step 2: resolving dispatches...
+ITR: deferred processing complete
+Main pipeline complete
+ABI recovery complete
+Post-ABI deobfuscation complete
+Late discovery round 1: 17 new target(s)
+WARNING: call target 0x140015b94 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015e60 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015e66 is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015e7e is beyond the CRT boundary and has no known name; lifting its body
+WARNING: call target 0x140015b58 is beyond the CRT boundary and has no known name; lifting its body
+Late discovery round 1 complete
+[pkb:seh] WARNING: C++ runtime: sub_1400010b0_native has no native entry
+[pkb:seh] WARNING: C++ runtime: sub_1400010b0_native has no native entry
+Indirect call translation: 266 call(s), 55 target(s)
+1 import(s) by ordinal resolved at startup
+47 call edge(s) of the original were folded away; see !pkb.elided_calls
+Image data layout: 2 section globals
+Rounding calls inlined: 22
+LIFT_REPORT functions=212 no_signature=0 ret_by_vote=62 variadic=4 state_fallback=187 unresolved_indirect=266 guessed_arity_calls=264 speculative_arg_loads=0 raw_image_constants=1 unsupported_insn_classes=0 unnamed_externals=0 crt_startup=on crt_reason=reachable-stdio-options
+Done.

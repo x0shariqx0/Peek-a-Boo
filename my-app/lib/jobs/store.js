@@ -2,6 +2,14 @@ import crypto from "crypto";
 import http from "http";
 import https from "https";
 import { getCollection, getGridFSBucket } from "@/lib/database/mongodb";
+import { engineToken } from "@/lib/lift/engine";
+import { publicLift } from "@/lib/jobs/lift";
+
+// The engine requires `Authorization: Bearer <token>` on every route but
+// /health. The token comes from a Docker secret file, never from the client.
+function engineAuthHeader() {
+  return `Bearer ${engineToken()}`;
+}
 
 async function jobsCollection() {
   return getCollection("jobs");
@@ -23,6 +31,8 @@ function toAppJob(job) {
     reportId: job.reportId || null,
     status: job.status || "queued",
     error: job.error || null,
+    stages: job.stages || { triage: true, lift: Boolean(job.lift?.requested) },
+    lift: job.lift || null,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };
@@ -34,6 +44,7 @@ export async function createJob({
   originalFilename,
   fileSizeBytes,
   inputFileId,
+  lift = null,
 }) {
   const collection = await jobsCollection();
   const nowIso = new Date().toISOString();
@@ -49,6 +60,8 @@ export async function createJob({
     reportId: null,
     status: "queued",
     error: null,
+    stages: { triage: true, lift: Boolean(lift?.requested) },
+    lift,
     createdAt: nowIso,
     updatedAt: nowIso,
   };
@@ -81,6 +94,13 @@ export async function findJobByIdForUser(id, userId) {
   const collection = await jobsCollection();
   const job = await collection.findOne({ id, userId });
   return toAppJob(job);
+}
+
+/** True if a job with this id exists, whoever owns it (audit only). */
+export async function jobExists(id) {
+  if (typeof id !== "string") return false;
+  const collection = await jobsCollection();
+  return (await collection.countDocuments({ id }, { limit: 1 })) > 0;
 }
 
 export async function saveInputFileForUser(userId, jobId, originalFilename, buffer) {
@@ -285,6 +305,7 @@ export async function runRealAnalysis(jobId, userId, buffer, filename) {
           headers: {
             "Content-Type": "application/json",
             "Content-Length": Buffer.byteLength(payload),
+            Authorization: engineAuthHeader(),
           },
           timeout: 1200000, // 20 minutes timeout
         },
@@ -406,6 +427,8 @@ export function toPublicJob(job) {
     outputFilename: job.outputFilename,
     hasReport: Boolean(job.reportId),
     error: job.error,
+    stages: job.stages || { triage: true, lift: Boolean(job.lift?.requested) },
+    lift: publicLift(job.lift),
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };

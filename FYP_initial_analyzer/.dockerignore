@@ -6,3 +6,4 @@ cache/
 *.md
 Paths.txt
 .dockerignore
+Tools/

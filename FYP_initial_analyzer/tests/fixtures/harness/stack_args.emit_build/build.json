@@ -1,0 +1,619 @@
+{
+  "checks": {},
+  "diagnostic_link_args": [
+    {
+      "args": [
+        "/DYNAMICBASE:NO",
+        "/BASE:0x140000000",
+        "/FIXED"
+      ],
+      "id": "fixed_base",
+      "note": "Diagnostic only: link at the original base (hard-coded image addresses)."
+    },
+    {
+      "args": [
+        "/FORCE:UNRESOLVED"
+      ],
+      "id": "force_unresolved",
+      "note": "Triage only: link with undefined symbols to list them."
+    }
+  ],
+  "facts": {
+    "crt_profile": "ucrt",
+    "crt_profile_evidence": [
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-locale-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll"
+    ],
+    "crt_startup": "auto:off",
+    "crt_startup_reason": "",
+    "dynamic_base": true,
+    "entry_kind": "main",
+    "entry_kind_source": "user VA (assumed to be main)",
+    "entry_symbol": "sub_140001010_native",
+    "entry_va": "0x1400016e4",
+    "exports": [],
+    "functions": [
+      {
+        "address_taken": false,
+        "notes": [
+          "stack-params-past-0x28"
+        ],
+        "signature": {
+          "cc": "win64",
+          "params": [],
+          "ret": "i64",
+          "variadic": false
+        },
+        "symbol": "sub_140001000_native",
+        "va": "0x140001000"
+      },
+      {
+        "address_taken": false,
+        "notes": [
+          "return-by-vote",
+          "non-standard-regs"
+        ],
+        "signature": {
+          "cc": "win64",
+          "params": [],
+          "ret": "i64",
+          "variadic": false
+        },
+        "symbol": "sub_140001010_native",
+        "va": "0x140001010"
+      },
+      {
+        "address_taken": false,
+        "notes": [
+          "non-standard-regs",
+          "stack-params-past-0x28",
+          "variadic"
+        ],
+        "signature": {
+          "cc": "win64",
+          "params": [
+            "i64",
+            "i64",
+            "i64",
+            "i64"
+          ],
+          "ret": "i64",
+          "variadic": true
+        },
+        "symbol": "sub_1400011e0_native",
+        "va": "0x1400011e0"
+      },
+      {
+        "address_taken": false,
+        "notes": [
+          "return-by-vote",
+          "non-standard-regs",
+          "stack-params-past-0x28"
+        ],
+        "signature": {
+          "cc": "win64",
+          "params": [
+            "i64",
+            "i64",
+            "f64",
+            "i64",
+            "i64",
+            "i64"
+          ],
+          "ret": "i64",
+          "variadic": false
+        },
+        "symbol": "sub_140001240_native",
+        "va": "0x140001240"
+      },
+      {
+        "address_taken": false,
+        "notes": [
+          "return-by-vote",
+          "non-standard-regs",
+          "stack-params-past-0x28"
+        ],
+        "signature": {
+          "cc": "win64",
+          "params": [
+            "i64",
+            "f64",
+            "i64",
+            "f64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64"
+          ],
+          "ret": "v128",
+          "variadic": false
+        },
+        "symbol": "sub_140001280_native",
+        "va": "0x140001280"
+      },
+      {
+        "address_taken": false,
+        "notes": [
+          "non-standard-regs",
+          "stack-params-past-0x28"
+        ],
+        "signature": {
+          "cc": "win64",
+          "params": [
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64",
+            "i64"
+          ],
+          "ret": "i64",
+          "variadic": false
+        },
+        "symbol": "sub_140001340_native",
+        "va": "0x140001340"
+      },
+      {
+        "address_taken": false,
+        "notes": [
+          "return-by-vote",
+          "non-standard-regs",
+          "unresolved-indirect-call",
+          "stack-params-past-0x28"
+        ],
+        "signature": {
+          "cc": "win64",
+          "params": [
+            "i64",
+            "i64",
+            "i64"
+          ],
+          "ret": "v128",
+          "variadic": false
+        },
+        "symbol": "sub_140001400_native",
+        "va": "0x140001400"
+      }
+    ],
+    "has_relocations": true,
+    "image_base": "0x140000000",
+    "imported_dlls": [
+      {
+        "delay": false,
+        "functions": 13,
+        "name": "KERNEL32.dll"
+      },
+      {
+        "delay": false,
+        "functions": 5,
+        "name": "VCRUNTIME140.dll"
+      },
+      {
+        "delay": false,
+        "functions": 4,
+        "name": "api-ms-win-crt-stdio-l1-1-0.dll"
+      },
+      {
+        "delay": false,
+        "functions": 18,
+        "name": "api-ms-win-crt-runtime-l1-1-0.dll"
+      },
+      {
+        "delay": false,
+        "functions": 1,
+        "name": "api-ms-win-crt-math-l1-1-0.dll"
+      },
+      {
+        "delay": false,
+        "functions": 1,
+        "name": "api-ms-win-crt-locale-l1-1-0.dll"
+      },
+      {
+        "delay": false,
+        "functions": 1,
+        "name": "api-ms-win-crt-heap-l1-1-0.dll"
+      }
+    ],
+    "is_dll": false,
+    "linker_options": [],
+    "machine": "x64",
+    "root": {
+      "strategy": "va",
+      "va": "0x140001010"
+    },
+    "skipped_functions": [],
+    "subsystem": "console",
+    "subsystem_id": 3,
+    "wide_main": false
+  },
+  "generator": {
+    "name": "pkb-lift",
+    "version": 1
+  },
+  "harnesses": [
+    {
+      "default": true,
+      "exe": "lifted_main.exe",
+      "file": "harness_main.c",
+      "id": "main",
+      "kind": "main"
+    },
+    {
+      "default": false,
+      "exe": "harness_funcs.exe",
+      "file": "harness_funcs.c",
+      "id": "funcs",
+      "kind": "functions"
+    }
+  ],
+  "inputs": {
+    "def": null,
+    "image": "../../input.bin",
+    "ll": "../clean.ll",
+    "object": "lifted.obj",
+    "object_in_kit": true,
+    "report": "../report.json"
+  },
+  "kit": {
+    "files": [
+      "README.txt",
+      "build.json",
+      "build.ps1",
+      "build.sh",
+      "harness_funcs.c",
+      "harness_main.c",
+      "lifted.obj"
+    ],
+    "zip": "harness-kit.zip"
+  },
+  "linkable": true,
+  "profile": {
+    "extra_libs": [],
+    "libpaths": [
+      "${MSVC_LIB}",
+      "${UCRT_LIB}",
+      "${UM_LIB}"
+    ],
+    "libs": [
+      "ucrt.lib",
+      "vcruntime.lib",
+      "msvcrt.lib",
+      "legacy_stdio_definitions.lib",
+      "msvcprt.lib",
+      "oldnames.lib",
+      "kernel32.lib",
+      "user32.lib",
+      "gdi32.lib",
+      "comctl32.lib",
+      "advapi32.lib",
+      "bcrypt.lib",
+      "crypt32.lib",
+      "ws2_32.lib",
+      "shlwapi.lib",
+      "shell32.lib",
+      "ole32.lib"
+    ],
+    "name": "ucrt"
+  },
+  "run": {
+    "path_prefix_windows": [
+      "C:\\pkb_test\\ossl3\\dlls",
+      "C:\\pkb_test\\dlls"
+    ],
+    "token_kinds": [
+      "i8",
+      "i16",
+      "i32",
+      "i64",
+      "u8",
+      "u16",
+      "u32",
+      "u64",
+      "f32",
+      "f64",
+      "bits",
+      "v128",
+      "null",
+      "buf",
+      "strhex",
+      "wstrhex"
+    ],
+    "variadic_extra": 8
+  },
+  "schema": "pkb-lift-build",
+  "schema_version": 1,
+  "sources": {
+    "harness_main.c": "/* Generated by the PEEK-A-BOO harness kit. Default harness: calls the lifted main. */\nextern int __cdecl sub_140001010_native(int argc, char **argv, char **envp);\nint main(int argc, char **argv, char **envp) {\n    return sub_140001010_native(argc, argv, envp);\n}\n"
+  },
+  "steps": {
+    "linux": [
+      {
+        "argv": [
+          "clang-21",
+          "-Wno-override-module",
+          "-target",
+          "x86_64-pc-windows-msvc",
+          "-O3",
+          "-fno-stack-protector",
+          "-mno-stack-arg-probe",
+          "-mllvm",
+          "-trap-unreachable",
+          "-c",
+          "../clean.ll",
+          "-o",
+          "lifted.obj"
+        ],
+        "group": "obj",
+        "id": "compile_ir",
+        "note": "LLVM IR to a COFF object (the Tier 2 line). Needs clang 21 or newer.",
+        "optional": true
+      },
+      {
+        "argv": [
+          "clang-21",
+          "-target",
+          "x86_64-pc-windows-msvc",
+          "-O0",
+          "-c",
+          "harness_main.c",
+          "-o",
+          "harness_main.obj"
+        ],
+        "group": "main",
+        "id": "compile_main",
+        "note": "The default harness: a main that calls the lifted main.",
+        "optional": false
+      },
+      {
+        "argv": [
+          "lld-link-21",
+          "/nologo",
+          "/OUT:lifted_main.exe",
+          "/MAP:lifted_main.exe.map",
+          "/SUBSYSTEM:CONSOLE",
+          "/MACHINE:X64",
+          "/NODEFAULTLIB:libcmt.lib",
+          "/LIBPATH:${MSVC_LIB}",
+          "/LIBPATH:${UCRT_LIB}",
+          "/LIBPATH:${UM_LIB}",
+          "harness_main.obj",
+          "lifted.obj",
+          "ucrt.lib",
+          "vcruntime.lib",
+          "msvcrt.lib",
+          "legacy_stdio_definitions.lib",
+          "msvcprt.lib",
+          "oldnames.lib",
+          "kernel32.lib",
+          "user32.lib",
+          "gdi32.lib",
+          "comctl32.lib",
+          "advapi32.lib",
+          "bcrypt.lib",
+          "crypt32.lib",
+          "ws2_32.lib",
+          "shlwapi.lib",
+          "shell32.lib",
+          "ole32.lib"
+        ],
+        "group": "main",
+        "id": "link_main",
+        "note": "Link the harness with the lifted object.",
+        "optional": false
+      },
+      {
+        "argv": [
+          "clang-21",
+          "-target",
+          "x86_64-pc-windows-msvc",
+          "-O0",
+          "-c",
+          "harness_funcs.c",
+          "-o",
+          "harness_funcs.obj"
+        ],
+        "group": "funcs",
+        "id": "compile_funcs",
+        "note": "The function harness: every lifted public function, callable by name or VA.",
+        "optional": false
+      },
+      {
+        "argv": [
+          "lld-link-21",
+          "/nologo",
+          "/OUT:harness_funcs.exe",
+          "/MAP:harness_funcs.exe.map",
+          "/SUBSYSTEM:CONSOLE",
+          "/MACHINE:X64",
+          "/NODEFAULTLIB:libcmt.lib",
+          "/LIBPATH:${MSVC_LIB}",
+          "/LIBPATH:${UCRT_LIB}",
+          "/LIBPATH:${UM_LIB}",
+          "harness_funcs.obj",
+          "lifted.obj",
+          "ucrt.lib",
+          "vcruntime.lib",
+          "msvcrt.lib",
+          "legacy_stdio_definitions.lib",
+          "msvcprt.lib",
+          "oldnames.lib",
+          "kernel32.lib",
+          "user32.lib",
+          "gdi32.lib",
+          "comctl32.lib",
+          "advapi32.lib",
+          "bcrypt.lib",
+          "crypt32.lib",
+          "ws2_32.lib",
+          "shlwapi.lib",
+          "shell32.lib",
+          "ole32.lib"
+        ],
+        "group": "funcs",
+        "id": "link_funcs",
+        "note": "Link the function harness with the lifted object.",
+        "optional": false
+      }
+    ],
+    "windows": [
+      {
+        "argv": [
+          "clang.exe",
+          "-Wno-override-module",
+          "-target",
+          "x86_64-pc-windows-msvc",
+          "-O3",
+          "-fno-stack-protector",
+          "-mno-stack-arg-probe",
+          "-mllvm",
+          "-trap-unreachable",
+          "-c",
+          "../clean.ll",
+          "-o",
+          "lifted.obj"
+        ],
+        "group": "obj",
+        "id": "compile_ir",
+        "note": "LLVM IR to a COFF object (the Tier 2 line). Needs clang 21 or newer.",
+        "optional": true
+      },
+      {
+        "argv": [
+          "clang.exe",
+          "-target",
+          "x86_64-pc-windows-msvc",
+          "-O0",
+          "-c",
+          "harness_main.c",
+          "-o",
+          "harness_main.obj"
+        ],
+        "group": "main",
+        "id": "compile_main",
+        "note": "The default harness: a main that calls the lifted main.",
+        "optional": false
+      },
+      {
+        "argv": [
+          "lld-link.exe",
+          "/nologo",
+          "/OUT:lifted_main.exe",
+          "/MAP:lifted_main.exe.map",
+          "/SUBSYSTEM:CONSOLE",
+          "/MACHINE:X64",
+          "/NODEFAULTLIB:libcmt.lib",
+          "/LIBPATH:${MSVC_LIB}",
+          "/LIBPATH:${UCRT_LIB}",
+          "/LIBPATH:${UM_LIB}",
+          "harness_main.obj",
+          "lifted.obj",
+          "ucrt.lib",
+          "vcruntime.lib",
+          "msvcrt.lib",
+          "legacy_stdio_definitions.lib",
+          "msvcprt.lib",
+          "oldnames.lib",
+          "kernel32.lib",
+          "user32.lib",
+          "gdi32.lib",
+          "comctl32.lib",
+          "advapi32.lib",
+          "bcrypt.lib",
+          "crypt32.lib",
+          "ws2_32.lib",
+          "shlwapi.lib",
+          "shell32.lib",
+          "ole32.lib"
+        ],
+        "group": "main",
+        "id": "link_main",
+        "note": "Link the harness with the lifted object.",
+        "optional": false
+      },
+      {
+        "argv": [
+          "clang.exe",
+          "-target",
+          "x86_64-pc-windows-msvc",
+          "-O0",
+          "-c",
+          "harness_funcs.c",
+          "-o",
+          "harness_funcs.obj"
+        ],
+        "group": "funcs",
+        "id": "compile_funcs",
+        "note": "The function harness: every lifted public function, callable by name or VA.",
+        "optional": false
+      },
+      {
+        "argv": [
+          "lld-link.exe",
+          "/nologo",
+          "/OUT:harness_funcs.exe",
+          "/MAP:harness_funcs.exe.map",
+          "/SUBSYSTEM:CONSOLE",
+          "/MACHINE:X64",
+          "/NODEFAULTLIB:libcmt.lib",
+          "/LIBPATH:${MSVC_LIB}",
+          "/LIBPATH:${UCRT_LIB}",
+          "/LIBPATH:${UM_LIB}",
+          "harness_funcs.obj",
+          "lifted.obj",
+          "ucrt.lib",
+          "vcruntime.lib",
+          "msvcrt.lib",
+          "legacy_stdio_definitions.lib",
+          "msvcprt.lib",
+          "oldnames.lib",
+          "kernel32.lib",
+          "user32.lib",
+          "gdi32.lib",
+          "comctl32.lib",
+          "advapi32.lib",
+          "bcrypt.lib",
+          "crypt32.lib",
+          "ws2_32.lib",
+          "shlwapi.lib",
+          "shell32.lib",
+          "ole32.lib"
+        ],
+        "group": "funcs",
+        "id": "link_funcs",
+        "note": "Link the function harness with the lifted object.",
+        "optional": false
+      }
+    ]
+  },
+  "tool": {
+    "lifter": null,
+    "lifter_commit": null,
+    "llvm": "21"
+  },
+  "warnings": [
+    "the root was chosen by VA; the main harness assumes it is main(argc, argv, envp). Use the function harness if it is not",
+    "pointer arguments cannot point into the original image's data: the lifted object has its own copy of the image at another address"
+  ]
+}

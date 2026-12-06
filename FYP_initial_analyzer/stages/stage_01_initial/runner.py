@@ -14,31 +14,78 @@ Produces a JSON report with:
 import hashlib
 import json
 import logging
+import os
 import re
+import signal
 import struct
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import pefile
 
 from stages.base_stage import BaseStage
+from stages.stage_01_initial.entropy import entropy_profile
+from stages.stage_01_initial.strings_intel import analyze_strings
 
 logger = logging.getLogger(__name__)
 
-# ── String extraction config ───────────────────────────────
-MIN_STRING_LEN = 4      # Ignore strings shorter than this
-MAX_STRINGS = 2000       # Cap to avoid huge payloads
 
+def _env_seconds(name: str, default: int) -> int:
+    """A positive whole number of seconds from the environment, else the default."""
+    try:
+        value = int(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+# capa's vivisect backend scales with function count: small samples finish in
+# under a minute, multi-megabyte ones can need many minutes. DIE is quick.
+CAPA_TIMEOUT_S = _env_seconds("CAPA_TIMEOUT_S", 900)
+DIE_TIMEOUT_S = _env_seconds("DIE_TIMEOUT_S", 120)
+
+# capa is a PyInstaller one-file binary: it unpacks its shared libraries into
+# $TMPDIR and maps them executable. The container's /tmp is a noexec tmpfs
+# (read-only root, hardened), which fails with "libz.so.1: failed to map
+# segment from shared object". docker-compose.yml mounts a small exec tmpfs
+# here for capa only; the rest of /tmp stays noexec.
+CAPA_TMPDIR = os.environ.get("CAPA_TMPDIR", "/capa-tmp")
+
+
+def _run_tool(cmd: List[str], timeout: int, env: Optional[Dict[str, str]] = None) -> subprocess.CompletedProcess:
+    """subprocess.run with a timeout that kills the whole process group.
+
+    capa and DIE ship as launchers (PyInstaller one-file, a shell script):
+    killing only the direct child on timeout leaves the real worker running.
+    The tool gets its own session; on timeout the group is SIGKILLed and
+    TimeoutExpired is re-raised.
+    """
+    proc = subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+        env=env,
+    )
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.communicate()
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 class StageRunner(BaseStage):
     """Run capa, DIE, and pefile against a PE binary and merge the results."""
 
     name = "initial_analysis"
 
-    CAPA_BIN = "/app/tools/capa"
-    DIE_BIN = "/app/tools/die_linux_portable/diec.sh"
+    # Container paths; CAPA_BIN / DIE_BIN override them outside the image.
+    CAPA_BIN = os.environ.get("CAPA_BIN", "/app/tools/capa")
+    DIE_BIN = os.environ.get("DIE_BIN", "/usr/bin/diec")
 
     # ────────────────────────────────────────────────────────────
     # 1. capa
@@ -48,9 +95,10 @@ class StageRunner(BaseStage):
         cmd = [self.CAPA_BIN, "-j", "-v", str(binary_path)]
         logger.info("Running capa: %s", " ".join(cmd))
         try:
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=300,
-            )
+            env = None
+            if os.path.isdir(CAPA_TMPDIR) and os.access(CAPA_TMPDIR, os.W_OK):
+                env = {**os.environ, "TMPDIR": CAPA_TMPDIR}
+            result = _run_tool(cmd, timeout=CAPA_TIMEOUT_S, env=env)
             if result.returncode != 0:
                 logger.warning("capa stderr: %s", result.stderr.strip())
                 return {
@@ -60,7 +108,7 @@ class StageRunner(BaseStage):
                 }
             return json.loads(result.stdout)
         except subprocess.TimeoutExpired:
-            return {"status": "error", "message": "capa timed out (300 s)"}
+            return {"status": "error", "message": f"capa timed out ({CAPA_TIMEOUT_S} s)", "timed_out": True}
         except json.JSONDecodeError as exc:
             return {"status": "error", "message": f"invalid JSON: {exc}"}
         except FileNotFoundError:
@@ -90,9 +138,7 @@ class StageRunner(BaseStage):
         cmd = [self.DIE_BIN, "-d", "-j", str(binary_path)]
         logger.info("Running DIE: %s", " ".join(cmd))
         try:
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=120,
-            )
+            result = _run_tool(cmd, timeout=DIE_TIMEOUT_S)
             if result.returncode != 0:
                 logger.warning("DIE stderr: %s", result.stderr.strip())
                 return {
@@ -101,7 +147,12 @@ class StageRunner(BaseStage):
                     "stderr": result.stderr.strip(),
                 }
 
-            raw = result.stdout.strip()
+            # DIE 3.10 prints notices such as "[!] Heuristic scan is disabled..."
+            # on stdout before the JSON; drop them so their "[" is not read as
+            # the start of the JSON.
+            raw = "\n".join(
+                ln for ln in result.stdout.splitlines() if not re.match(r"^\[[!*?]\]\s", ln)
+            ).strip()
             if not raw:
                 return {"status": "error", "message": "DIE produced no output"}
 
@@ -124,7 +175,7 @@ class StageRunner(BaseStage):
             return {"detections": flat}
 
         except subprocess.TimeoutExpired:
-            return {"status": "error", "message": "DIE timed out (120 s)"}
+            return {"status": "error", "message": f"DIE timed out ({DIE_TIMEOUT_S} s)", "timed_out": True}
         except json.JSONDecodeError as exc:
             return {"status": "error", "message": f"invalid JSON: {exc}"}
         except FileNotFoundError:
@@ -354,57 +405,20 @@ class StageRunner(BaseStage):
         return [name for bit, name in mapping.items() if flags & bit]
 
     # ────────────────────────────────────────────────────────────
-    # 4. String extraction
+    # 4. String extraction and indicators (strings_intel.py)
     # ────────────────────────────────────────────────────────────
-    def _extract_strings(self, binary_path: Path) -> Dict[str, Any]:
+    def _extract_strings(self, binary_path: Path, pe_headers: Dict[str, Any] | None = None) -> Dict[str, Any]:
         """
-        Extract ASCII and wide (UTF-16 LE) strings from the binary.
-
-        Returns categorised strings: urls, file_paths, registry_keys,
-        ips, emails, and a general 'all' list.
+        Extract ASCII and UTF-16LE strings and classify them with validated
+        patterns (URLs, IPv4, domains, paths, registry keys, commands,
+        suspicious APIs, …). See strings_intel.analyze_strings for the shape.
         """
-        raw = binary_path.read_bytes()
-
-        # ASCII strings (printable chars, min length)
-        ascii_pattern = re.compile(
-            rb'[\x20-\x7E]{' + str(MIN_STRING_LEN).encode() + rb',}'
+        pe_headers = pe_headers or {}
+        return analyze_strings(
+            binary_path.read_bytes(),
+            sections=pe_headers.get("sections"),
+            imports=pe_headers.get("imports"),
         )
-        ascii_strings = [
-            m.group().decode('ascii', errors='replace')
-            for m in ascii_pattern.finditer(raw)
-        ]
-
-        # Wide / UTF-16 LE strings
-        wide_pattern = re.compile(
-            rb'(?:[\x20-\x7E]\x00){' + str(MIN_STRING_LEN).encode() + rb',}'
-        )
-        wide_strings = [
-            m.group().decode('utf-16-le', errors='replace')
-            for m in wide_pattern.finditer(raw)
-        ]
-
-        all_strings = list(dict.fromkeys(ascii_strings + wide_strings))  # dedup, order preserved
-
-        # ── Categorise interesting strings ──
-        urls = [s for s in all_strings if re.match(r'https?://', s, re.I)]
-        file_paths = [s for s in all_strings if re.match(r'[A-Z]:\\', s) or '/' in s and len(s) > 5]
-        registry_keys = [s for s in all_strings if re.match(r'H(KEY|KLM|KCU|KCC|KCR)', s, re.I)]
-        ips = [s for s in all_strings if re.match(r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}', s)]
-        emails = [s for s in all_strings if re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', s)]
-
-        return {
-            "total_count": len(all_strings),
-            "ascii_count": len(ascii_strings),
-            "wide_count": len(wide_strings),
-            "interesting": {
-                "urls": urls,
-                "file_paths": file_paths[:200],
-                "registry_keys": registry_keys,
-                "ip_addresses": ips,
-                "emails": emails,
-            },
-            "all": all_strings[:MAX_STRINGS],
-        }
 
     # ────────────────────────────────────────────────────────────
     # Stage entry point
@@ -412,14 +426,21 @@ class StageRunner(BaseStage):
     def run(self, binary_path: Path, context: Dict[str, Any]) -> Dict[str, Any]:
         logger.info("Stage 1 — initial analysis of %s", binary_path.name)
 
-        capa_result = self._run_capa(binary_path)
-        die_result = self._run_die(binary_path)
-        pe_headers = self._parse_pe_headers(binary_path)
-        strings = self._extract_strings(binary_path)
+        # capa and DIE are independent external tools: run them side by side so
+        # DIE's time is not added to capa's, and parse headers meanwhile.
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="stage1") as pool:
+            capa_future = pool.submit(self._run_capa, binary_path)
+            die_future = pool.submit(self._run_die, binary_path)
+            pe_headers = self._parse_pe_headers(binary_path)
+            strings = self._extract_strings(binary_path, pe_headers)
+            entropy = entropy_profile(binary_path.read_bytes())
+            capa_result = capa_future.result()
+            die_result = die_future.result()
 
         return {
             "capa": capa_result,
             "die": die_result,
             "pe_headers": pe_headers,
             "strings": strings,
+            "entropy": entropy,
         }

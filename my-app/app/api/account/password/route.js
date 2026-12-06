@@ -1,12 +1,8 @@
-import { cookies } from "next/headers";
-import {
-  AUTH_COOKIE_NAME,
-  hashPassword,
-  verifyJwt,
-  verifyPassword,
-} from "@/lib/auth/index";
+import { hashPasswordAsync, verifyPasswordAsync } from "@/lib/auth/index";
 import { revokeAllUserSessions } from "@/lib/auth/sessions";
 import { extractClientInfo, logAuditEvent } from "@/lib/security/audit-logger";
+import { enforceRateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
+import { getSessionUser } from "@/lib/session/index";
 import { findUserById, updateUserPassword } from "@/lib/users/store";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import { validateJson } from "@/lib/api/validation";
@@ -14,25 +10,22 @@ import { updatePasswordSchema } from "@/lib/api/schemas";
 
 export const runtime = "nodejs";
 
-async function getAuthPayload() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(AUTH_COOKIE_NAME)?.value;
-  if (!token) {
-    return null;
-  }
-  const payload = verifyJwt(token);
-  if (!payload?.sub) {
-    return null;
-  }
-  return payload;
-}
-
 export async function PATCH(request) {
-  const { ipAddress, userAgent } = extractClientInfo(request);
+  const client = extractClientInfo(request);
 
-  const payload = await getAuthPayload();
-  if (!payload) {
+  const sessionUser = await getSessionUser();
+  if (!sessionUser) {
     return apiError("Unauthorized.", 401, "UNAUTHORIZED");
+  }
+
+  // A stolen session must not be able to guess the current password.
+  const rateLimit = enforceRateLimit(request, "account:password", {
+    maxAttempts: 10,
+    windowMs: 10 * 60 * 1000,
+    key: sessionUser.id,
+  });
+  if (rateLimit.limited) {
+    return apiError("Too many attempts. Please try again later.", 429, "RATE_LIMITED", null, {}, rateLimitHeaders(rateLimit));
   }
 
   const validation = await validateJson(request, updatePasswordSchema);
@@ -43,50 +36,44 @@ export async function PATCH(request) {
   const { currentPassword, newPassword } = validation.data;
 
   try {
-    const user = await findUserById(payload.sub);
+    const user = await findUserById(sessionUser.id);
     if (!user) {
       return apiError("User not found.", 404, "NOT_FOUND");
     }
 
-    if (!verifyPassword(currentPassword, user.passwordHash)) {
+    if (!(await verifyPasswordAsync(currentPassword, user.passwordHash))) {
       await logAuditEvent({
         action: "PASSWORD_CHANGE_FAILED",
         userId: user.id,
-        ipAddress,
-        userAgent,
+        ...client,
         status: "FAILURE",
         details: { reason: "INCORRECT_CURRENT_PASSWORD" },
       });
       return apiError("Current password is incorrect.", 401, "INVALID_CREDENTIALS");
     }
 
-    const updated = await updateUserPassword(
-      user.id,
-      hashPassword(newPassword)
-    );
-
+    const updated = await updateUserPassword(user.id, await hashPasswordAsync(newPassword));
     if (!updated) {
       return apiError("User not found.", 404, "NOT_FOUND");
     }
 
-    // Invalidate all existing sessions upon password change
-    try {
-      await revokeAllUserSessions(user.id);
-    } catch {
-      // Non-blocking
-    }
+    // S2: every other session ends now; this browser stays signed in.
+    const revokedCount = await revokeAllUserSessions(user.id, {
+      exceptFamilyId: sessionUser.sid,
+      reason: "password_change",
+    });
 
     await logAuditEvent({
       action: "PASSWORD_CHANGE_SUCCESS",
       userId: user.id,
-      ipAddress,
-      userAgent,
+      ...client,
       status: "SUCCESS",
-      details: { email: user.email },
+      details: { email: user.email, revokedCount },
     });
 
     return apiSuccess({ message: "Password updated successfully." });
-  } catch {
+  } catch (error) {
+    console.error("[account/password] failed:", error);
     return apiError("Failed to update password.", 500, "INTERNAL_SERVER_ERROR");
   }
 }

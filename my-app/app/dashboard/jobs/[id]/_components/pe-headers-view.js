@@ -1,194 +1,275 @@
-export function PeHeadersView({ peHeaders, meta, filenameFallback }) {
+import { CopyButton } from "./copy-button";
+import { sectionColorsByIndex } from "./entropy-chart";
+
+function bytes(n) {
+  if (n == null || Number.isNaN(Number(n))) return "N/A";
+  n = Number(n);
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${n} B`;
+}
+
+function hexNum(v) {
+  if (v == null || v === "") return "N/A";
+  return typeof v === "number" ? `0x${v.toString(16)}` : String(v);
+}
+
+const SUBSYSTEMS = {
+  IMAGE_SUBSYSTEM_WINDOWS_CUI: "Windows console",
+  IMAGE_SUBSYSTEM_WINDOWS_GUI: "Windows GUI",
+  IMAGE_SUBSYSTEM_NATIVE: "Native (driver)",
+  IMAGE_SUBSYSTEM_EFI_APPLICATION: "EFI application",
+  IMAGE_SUBSYSTEM_EFI_BOOT_SERVICE_DRIVER: "EFI boot driver",
+  IMAGE_SUBSYSTEM_EFI_RUNTIME_DRIVER: "EFI runtime driver",
+  IMAGE_SUBSYSTEM_WINDOWS_CE_GUI: "Windows CE GUI",
+  IMAGE_SUBSYSTEM_POSIX_CUI: "POSIX console",
+  IMAGE_SUBSYSTEM_XBOX: "Xbox",
+};
+
+function machineName(fh) {
+  const n = fh?.machine_name?.replace(/^IMAGE_FILE_MACHINE_/, "");
+  return n || fh?.machine || "Unknown";
+}
+
+function humanFlag(f) {
+  return String(f).toLowerCase().replaceAll("_", " ");
+}
+
+/** R/W/X from IMAGE_SCN_MEM_* in the section characteristics. */
+function perms(ch) {
+  const v = typeof ch === "string" ? parseInt(ch, 16) : Number(ch);
+  if (!Number.isFinite(v)) return null;
+  return { r: (v & 0x40000000) !== 0, w: (v & 0x80000000) !== 0, x: (v & 0x20000000) !== 0 };
+}
+
+const MITIGATIONS = [
+  ["aslr", "ASLR", "Randomised load address"],
+  ["high_entropy_va", "High-entropy VA", "64-bit ASLR range"],
+  ["dep_nx", "DEP / NX", "Data pages not executable"],
+  ["cfg", "CFG", "Control Flow Guard"],
+  ["seh", "SEH", "Exception handlers allowed"],
+  ["force_integrity", "Force integrity", "Signature checked on load"],
+];
+
+/** Shield emblem: filled with a check when the mitigation is on, hollow and struck when off. */
+function Shield({ on }) {
+  return (
+    <svg viewBox="0 0 24 28" className="h-7 w-6 shrink-0" aria-hidden="true">
+      <path
+        d="M12 1.5 21.5 5v8.2c0 6-4 10.6-9.5 13.3C6.5 23.8 2.5 19.2 2.5 13.2V5Z"
+        fill={on ? "color-mix(in srgb, var(--ok) 16%, transparent)" : "none"}
+        stroke={on ? "var(--ok)" : "var(--fg-muted)"}
+        strokeWidth="1.5"
+        strokeDasharray={on ? undefined : "3 2.5"}
+        strokeLinejoin="round"
+      />
+      {on ? (
+        <path d="m8 13.8 2.8 2.8L16.5 11" fill="none" stroke="var(--ok)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      ) : (
+        <path d="M8.5 10.5l7 7m0-7-7 7" fill="none" stroke="var(--warn)" strokeWidth="1.6" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
+
+function Panel({ title, aside, children, className = "" }) {
+  return (
+    <section className={`rounded-lg border border-line bg-bg-1 ${className}`}>
+      <header className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-3">
+        <h2 className="text-base font-semibold text-fg-0">{title}</h2>
+        {aside && <span className="tabular font-mono text-xs text-fg-muted">{aside}</span>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function PeHeadersView({ peHeaders, meta, filenameFallback, entropyThreshold = 7.2 }) {
   if (!peHeaders) return null;
 
-  const renderSecurityPill = (label, enabled) => (
-    <span
-      key={label}
-      className={`px-2 py-1 text-xs rounded-full border ${
-        enabled
-          ? "border-green-800 bg-green-950 text-green-400"
-          : "border-red-800 bg-red-950 text-red-400"
-      }`}
-    >
-      {label}: {enabled ? "YES" : "NO"}
-    </span>
-  );
+  const fh = peHeaders.file_header || {};
+  const oh = peHeaders.optional_header || {};
+  const sec = peHeaders.security;
+  const compileTime = fh.time_date_stamp_utc ? new Date(fh.time_date_stamp_utc).toLocaleString() : "N/A";
 
-  const formattedFileSize = meta?.size_bytes
-    ? meta.size_bytes > 1024 * 1024
-      ? `${(meta.size_bytes / (1024 * 1024)).toFixed(2)} MB`
-      : `${(meta.size_bytes / 1024).toFixed(2)} KB`
-    : "N/A";
+  const hashes = [
+    ["MD5", peHeaders.hashes?.md5],
+    ["SHA-1", peHeaders.hashes?.sha1],
+    ["SHA-256", peHeaders.hashes?.sha256],
+    ["Imphash", peHeaders.hashes?.imphash],
+  ].filter(([, v], i) => i < 3 || v);
 
-  const compileTime = peHeaders.file_header?.time_date_stamp_utc
-    ? new Date(peHeaders.file_header.time_date_stamp_utc).toLocaleString()
-    : "N/A";
+  const enabled = sec ? MITIGATIONS.filter(([k]) => sec[k]).length : 0;
+  const known = sec ? MITIGATIONS.filter(([k]) => k in sec) : [];
+
+  const spec = [
+    ["Format", oh.magic_name || "N/A", true],
+    ["Machine", machineName(fh), true],
+    ["Subsystem", SUBSYSTEMS[oh.subsystem_name] || humanFlag(oh.subsystem_name?.replace(/^IMAGE_SUBSYSTEM_/, "") || "Unknown"), false],
+    ["Entry point", oh.address_of_entry_point || "0x0", true],
+    ["Image base", oh.image_base || "N/A", true],
+    ["Image size", bytes(oh.size_of_image), true],
+    ["Sections", fh.number_of_sections ?? peHeaders.sections?.length ?? "N/A", true],
+    ["Linker", oh.linker_version || "N/A", true],
+    ["OS version", oh.os_version || "N/A", true],
+    ["Checksum", oh.checksum && oh.checksum !== "0x0" ? oh.checksum : "not set", true],
+  ];
+  const flags = fh.characteristics_flags || [];
+
+  const colors = sectionColorsByIndex(peHeaders.sections || []);
 
   return (
     <div className="space-y-6">
-      {/* File Metadata Overview Banner */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-6 shadow-xl">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-6 w-6 text-zinc-400">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Original Filename</div>
-              <div className="text-sm font-semibold text-zinc-200 truncate max-w-[200px]">
-                {meta?.filename || filenameFallback}
-              </div>
+      {/* File identity */}
+      <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3">
+        {[
+          ["Original filename", meta?.filename || filenameFallback, false],
+          ["File size", meta?.size_bytes ? `${bytes(meta.size_bytes)} (${Number(meta.size_bytes).toLocaleString()} bytes)` : "N/A", true],
+          ["Compile time (UTC)", compileTime, true],
+        ].map(([label, value, mono]) => (
+          <div key={label} className="min-w-0 bg-bg-1 px-5 py-3.5">
+            <div className="text-xs text-fg-muted">{label}</div>
+            <div className={`mt-0.5 truncate text-sm font-semibold text-fg-0 ${mono ? "tabular font-mono" : ""}`} title={String(value)}>
+              {value}
             </div>
           </div>
-
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-6 w-6 text-zinc-400">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 7.5h-.75A2.25 2.25 0 004.5 9.75v7.5a2.25 2.25 0 002.25 2.25h7.5a2.25 2.25 0 002.25-2.25v-7.5a2.25 2.25 0 00-2.25-2.25h-.75m0-3l-3-3m0 0l-3 3m3-3v11.25m6-2.25h.75a2.25 2.25 0 012.25 2.25v7.5a2.25 2.25 0 01-2.25 2.25h-7.5a2.25 2.25 0 01-2.25-2.25v-.75" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs font-medium text-zinc-500 uppercase tracking-wider">File Size</div>
-              <div className="text-sm font-semibold text-zinc-200">{formattedFileSize}</div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-6 w-6 text-zinc-400">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Compile Time (UTC)</div>
-              <div className="text-sm font-semibold text-zinc-200">{compileTime}</div>
-            </div>
-          </div>
-        </div>
+        ))}
       </div>
 
-      {/* Row 1: Hashes & Security Features */}
-      <div className="grid gap-5 md:grid-cols-2">
-        <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-5">
-          <h3 className="text-md font-semibold text-gray-200 mb-4 flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-4 w-4 text-zinc-500">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 8.25h15m-16.5 7.5h15m-1.8-13.5l-3.9 19.5m-2.1-19.5l-3.9 19.5" />
-            </svg>
-            File Hashes
-          </h3>
-          <div className="space-y-3 font-mono text-[10px] text-gray-400 break-all">
-            <div className="flex justify-between border-b border-zinc-900 pb-1">
-              <span className="text-zinc-600">MD5</span>
-              <span>{peHeaders.hashes?.md5 || "N/A"}</span>
-            </div>
-            <div className="flex justify-between border-b border-zinc-900 pb-1">
-              <span className="text-zinc-600">SHA-1</span>
-              <span>{peHeaders.hashes?.sha1 || "N/A"}</span>
-            </div>
-            <div className="flex justify-between border-b border-zinc-900 pb-1">
-              <span className="text-zinc-600">SHA-256</span>
-              <span className="text-zinc-300">{peHeaders.hashes?.sha256 || "N/A"}</span>
-            </div>
-          </div>
-        </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Hashes: copy on row hover, like the strings list */}
+        <Panel title="File hashes">
+          <ul className="py-1.5">
+            {hashes.map(([label, value]) => (
+              <li key={label} className="pkb-row group flex items-center gap-3 px-5 py-1.5">
+                <span className="w-16 shrink-0 text-xs text-fg-muted">{label}</span>
+                <span className="tabular min-w-0 flex-1 select-all break-all font-mono text-xs text-fg-0">{value || "N/A"}</span>
+                {value && <CopyButton value={value} label={`${label} hash`} />}
+              </li>
+            ))}
+          </ul>
+        </Panel>
 
-        <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-5">
-          <h3 className="text-md font-semibold text-gray-200 mb-4 flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-4 w-4 text-green-500">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6.119c0 3.559.751 6.923 2.096 9.947a18.814 18.814 0 005.304 7.657c.331.282.742.427 1.165.427.423 0 .834-.145 1.165-.427a18.816 18.816 0 005.303-7.657c1.345-3.024 2.096-6.388 2.096-9.947a11.959 11.959 0 01-7.652-3.396z" />
-            </svg>
-            Security Features
-          </h3>
-          {peHeaders.security ? (
-            <div className="flex flex-wrap gap-2">
-              {renderSecurityPill("ASLR", peHeaders.security.aslr)}
-              {renderSecurityPill("DEP / NX", peHeaders.security.dep_nx)}
-              {renderSecurityPill("SEH", peHeaders.security.seh)}
-              {renderSecurityPill("CFG", peHeaders.security.cfg)}
-              {renderSecurityPill("High Entropy VA", peHeaders.security.high_entropy_va)}
-            </div>
+        {/* Mitigations as shield badges */}
+        <Panel title="Security features" aside={sec ? `${enabled} of ${known.length} enabled` : null}>
+          {sec ? (
+            <ul className="grid grid-cols-1 gap-px bg-line sm:grid-cols-2 2xl:grid-cols-3">
+              {known.map(([key, label, hint]) => {
+                const on = Boolean(sec[key]);
+                return (
+                  <li key={key} className="flex items-center gap-3 bg-bg-1 px-4 py-3" title={`${label}: ${on ? "enabled" : "not enabled"}. ${hint}.`}>
+                    <Shield on={on} />
+                    <div className="min-w-0">
+                      <div className={`whitespace-nowrap font-mono text-dense font-semibold ${on ? "text-fg-0" : "text-fg-2"}`}>{label}</div>
+                      <div className="truncate text-label text-fg-muted">
+                        <span className={`font-mono font-medium ${on ? "text-ok" : "text-warn"}`}>{on ? "on" : "off"}</span> · {hint}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
-            <p className="text-xs text-zinc-600 italic">No security data available</p>
+            <p className="px-5 py-4 text-sm text-fg-muted">No security data in this report.</p>
           )}
-        </div>
+        </Panel>
       </div>
 
-      {/* Row 2: Architecture Details */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-5">
-        <h3 className="text-md font-semibold text-gray-200 mb-4">PE Architecture</h3>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-          <div>
-            <div className="text-zinc-500 mb-1">Machine</div>
-            <div className="font-medium text-zinc-300">{peHeaders.file_header?.machine_name || "Unknown"}</div>
+      {/* Architecture: a spec sheet with 1px dividers */}
+      <Panel title="PE architecture" aside={fh.machine ? `machine ${fh.machine}` : null}>
+        <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 xl:grid-cols-5">
+          {spec.map(([label, value, mono]) => (
+            <div key={label} className="min-w-0 bg-bg-1 px-5 py-3">
+              <dt className="text-label text-fg-muted">{label}</dt>
+              <dd className={`mt-0.5 truncate text-dense ${mono ? "tabular font-mono" : ""} ${value === "not set" ? "text-fg-muted" : "text-fg-0"}`} title={String(value)}>
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {flags.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-5 py-2.5">
+            <span className="mr-1 text-label text-fg-muted">Characteristics</span>
+            {flags.map((f) => (
+              <span key={f} className="rounded-sm border border-line-strong px-1.5 py-px font-mono text-label text-fg-2">
+                {humanFlag(f)}
+              </span>
+            ))}
           </div>
-          <div>
-            <div className="text-zinc-500 mb-1">Subsystem</div>
-            <div className="font-medium text-zinc-300">{peHeaders.optional_header?.subsystem_name || "Unknown"}</div>
-          </div>
-          <div>
-            <div className="text-zinc-500 mb-1">Entry Point</div>
-            <div className="font-mono font-medium text-blue-400">{peHeaders.optional_header?.address_of_entry_point || "0x0"}</div>
-          </div>
-          <div>
-            <div className="text-zinc-500 mb-1">Linker Version</div>
-            <div className="font-medium text-zinc-300">{peHeaders.optional_header?.linker_version || "N/A"}</div>
-          </div>
-        </div>
-      </div>
+        )}
+      </Panel>
 
-      {/* Row 3: Sections Table with Entropy Meter */}
+      {/* Sections: colour per section matches the entropy chart */}
       {peHeaders.sections && peHeaders.sections.length > 0 && (
-        <div className="rounded-lg border border-zinc-800 bg-zinc-950 overflow-hidden">
-          <div className="bg-zinc-900/50 px-5 py-3 border-b border-zinc-800">
-            <h3 className="text-md font-semibold text-gray-200">PE Sections</h3>
-          </div>
+        <section className="pkb-defer overflow-hidden rounded-lg border border-line bg-bg-1" aria-labelledby="pe-sections-title">
+          <header className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-3">
+            <h2 id="pe-sections-title" className="text-base font-semibold text-fg-0">
+              PE sections
+            </h2>
+            <span className="font-mono text-xs text-fg-muted">colours match the entropy chart</span>
+          </header>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-950 text-zinc-500 uppercase tracking-wider font-bold border-b border-zinc-800">
+            <table className="tabular w-full text-left text-xs">
+              <thead className="border-b border-line text-label text-fg-muted">
                 <tr>
-                  <th className="px-5 py-3">Name</th>
-                  <th className="px-5 py-3">Virtual Address</th>
-                  <th className="px-5 py-3">Virtual Size</th>
-                  <th className="px-5 py-3">Raw Size</th>
-                  <th className="px-5 py-3">Entropy</th>
+                  <th className="px-5 py-2 font-medium">Name</th>
+                  <th className="px-3 py-2 font-medium" title="Memory permissions: read, write, execute">
+                    Perms
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">Virtual address</th>
+                  <th className="px-3 py-2 text-right font-medium">Virtual size</th>
+                  <th className="px-3 py-2 text-right font-medium">Raw offset</th>
+                  <th className="px-3 py-2 text-right font-medium">Raw size</th>
+                  <th className="px-5 py-2 font-medium">Entropy</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-900">
-                {peHeaders.sections.map((sec, idx) => (
-                  <tr key={idx} className="hover:bg-zinc-900/30 transition-colors">
-                    <td className="px-5 py-3 font-bold text-zinc-300">{sec.name}</td>
-                    <td className="px-5 py-3 font-mono text-zinc-500">{sec.virtual_address}</td>
-                    <td className="px-5 py-3 text-zinc-400">{(sec.virtual_size / 1024).toFixed(2)} KB</td>
-                    <td className="px-5 py-3 text-zinc-400">{(sec.raw_size / 1024).toFixed(2)} KB</td>
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-2">
-                        <div className="w-16 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full ${
-                              sec.entropy > 7
-                                ? "bg-red-500"
-                                : sec.entropy > 6
-                                ? "bg-yellow-500"
-                                : "bg-green-500"
-                            }`}
-                            style={{ width: `${(sec.entropy / 8) * 100}%` }}
-                          ></div>
-                        </div>
-                        <span className={sec.entropy > 7 ? "text-red-400 font-bold" : "text-zinc-400"}>
-                          {sec.entropy?.toFixed(3)}
+              <tbody className="divide-y divide-[var(--border)]">
+                {peHeaders.sections.map((s, idx) => {
+                  const color = colors[idx] || "var(--fg-muted)";
+                  const p = perms(s.characteristics);
+                  const e = Number(s.entropy);
+                  const hot = e >= entropyThreshold;
+                  return (
+                    <tr key={idx} className="pkb-row">
+                      <td className="px-5 py-2.5">
+                        <span className="flex items-center gap-2">
+                          <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: color }} />
+                          <span className="font-mono font-semibold text-fg-0">{s.name}</span>
                         </span>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono" title={s.characteristics}>
+                        {p ? (
+                          <span aria-label={`${p.r ? "read " : ""}${p.w ? "write " : ""}${p.x ? "execute" : ""}`.trim() || "no access"}>
+                            <span className={p.r ? "text-fg-1" : "text-fg-faint"}>{p.r ? "R" : "-"}</span>
+                            <span className={p.w ? "text-fg-1" : "text-fg-faint"}>{p.w ? "W" : "-"}</span>
+                            <span className={p.x ? (p.w ? "font-semibold text-accent-text" : "text-fg-1") : "text-fg-faint"}>{p.x ? "X" : "-"}</span>
+                          </span>
+                        ) : (
+                          <span className="text-fg-faint">?</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono text-fg-2">{hexNum(s.virtual_address)}</td>
+                      <td className="px-3 py-2.5 text-right font-mono text-fg-2">{bytes(s.virtual_size)}</td>
+                      <td className="px-3 py-2.5 text-right font-mono text-fg-2">{hexNum(s.raw_offset)}</td>
+                      <td className="px-3 py-2.5 text-right font-mono text-fg-2">{bytes(s.raw_size)}</td>
+                      <td className="px-5 py-2.5">
+                        <div className="flex items-center gap-2.5">
+                          {/* 0–8 bar in the section colour; the notch marks the packed/encrypted threshold */}
+                          <div aria-hidden="true" className="relative h-1.5 w-24 bg-bg-hover">
+                            <div className="absolute inset-y-0 left-0" style={{ width: `${(Math.min(8, e || 0) / 8) * 100}%`, background: color }} />
+                            <span className="absolute -inset-y-0.5 w-px bg-accent" style={{ left: `${(entropyThreshold / 8) * 100}%` }} />
+                          </div>
+                          <span className={`font-mono ${hot ? "font-semibold text-accent-text" : "text-fg-1"}`}>{Number.isFinite(e) ? e.toFixed(2) : "N/A"}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
       )}
     </div>
   );
 }
-

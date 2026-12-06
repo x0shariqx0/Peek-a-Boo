@@ -34,13 +34,13 @@ export function SessionSecurityCard() {
   };
 
   return (
-    <div className="rounded-lg border border-red-600/60 bg-gradient-to-b from-zinc-100 to-white dark:from-black dark:to-zinc-900 p-6 shadow-md transition-colors">
+    <div className="rounded-lg border border-line bg-bg-1 p-6 transition-colors">
       <div className="flex items-start justify-between">
         <div>
-          <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+          <h2 className="text-base font-semibold text-fg-0">
             Active Sessions & Device Security
-          </h3>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+          </h2>
+          <p className="mt-2 text-sm text-fg-2">
             Manage your logged-in devices. If you notice suspicious activity or
             lost a device, invalidate all active refresh tokens immediately.
           </p>
@@ -51,7 +51,7 @@ export function SessionSecurityCard() {
         <button
           onClick={handleRevokeAll}
           disabled={loading}
-          className="rounded border border-red-600 px-4 py-2 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-600/10 disabled:opacity-60 transition"
+          className="pkb-press rounded-md border border-line-strong bg-bg-2 px-4 py-2 text-sm font-medium text-fg-0 hover:bg-bg-hover disabled:opacity-60"
         >
           {loading ? "Revoking Sessions..." : "Sign Out From All Other Devices"}
         </button>

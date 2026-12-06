@@ -1,15 +1,20 @@
 import {
-  AUTH_COOKIE_NAME,
-  REFRESH_COOKIE_NAME,
-  getAuthCookieOptions,
-  getRefreshCookieOptions,
-  signJwt,
-  signRefreshToken,
-  verifyPassword,
+  DEVICE_COOKIE_NAME,
+  getDeviceCookieOptions,
+  signDeviceToken,
+  verifyDeviceToken,
+  verifyPasswordAsync,
 } from "@/lib/auth/index";
-import { createSessionRecord } from "@/lib/auth/sessions";
-import { enforceRateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
-import { extractClientInfo, logAuditEvent } from "@/lib/security/audit-logger";
+import {
+  clearLimit,
+  clientIp,
+  enforceRateLimit,
+  peekLimit,
+  rateLimitHeaders,
+  recordAttempt,
+} from "@/lib/security/rate-limit";
+import { emailFingerprint, extractClientInfo, logAuditEvent } from "@/lib/security/audit-logger";
+import { issueSession, setSessionCookies } from "@/lib/session/index";
 import { findUserByEmail } from "@/lib/users/store";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import { validateJson } from "@/lib/api/validation";
@@ -17,31 +22,34 @@ import { loginSchema } from "@/lib/api/schemas";
 
 export const runtime = "nodejs";
 
+const FAIL_WINDOW_MS = 10 * 60 * 1000;
+const MAX_FAILS_PER_CLIENT = 10;
+const UNKNOWN_CLIENTS_WINDOW_MS = 60 * 60 * 1000;
+const MAX_FAILS_UNKNOWN_CLIENTS = 100;
+
+function blocked(rateLimit, message) {
+  return apiError(message, 429, "RATE_LIMITED", null, {}, rateLimitHeaders(rateLimit));
+}
+
+/**
+ * S3: failed logins are counted per client, not per account. A browser with a
+ * valid device cookie for the account has its own bucket; other clients are
+ * bucketed by address (one shared "direct" bucket without trusted proxies)
+ * and, together, by a higher per-account ceiling. Successes are not counted.
+ */
 export async function POST(request) {
-  const { ipAddress, userAgent } = extractClientInfo(request);
+  const client = extractClientInfo(request);
+  const { ipAddress, userAgent, forwardedFor } = client;
+  const ip = clientIp(request);
 
-  const rateLimit = enforceRateLimit(request, "auth:login", {
-    maxAttempts: 10,
-    windowMs: 10 * 60 * 1000,
-  });
-
-  if (rateLimit.limited) {
-    await logAuditEvent({
-      action: "AUTH_LOGIN_BLOCKED",
-      ipAddress,
-      userAgent,
-      status: "WARNING",
-      details: { reason: "RATE_LIMITED" },
+  if (ip !== "direct") {
+    const ipLimit = enforceRateLimit(request, "auth:login-ip", {
+      maxAttempts: 50,
+      windowMs: FAIL_WINDOW_MS,
     });
-
-    return apiError(
-      "Too many login attempts from this network. Please try again later.",
-      429,
-      "RATE_LIMITED",
-      null,
-      {},
-      rateLimitHeaders(rateLimit)
-    );
+    if (ipLimit.limited) {
+      return blocked(ipLimit, "Too many login attempts. Please try again later.");
+    }
   }
 
   const validation = await validateJson(request, loginSchema);
@@ -50,51 +58,71 @@ export async function POST(request) {
   }
 
   const { email, password } = validation.data;
+  const deviceId = verifyDeviceToken(request.cookies.get(DEVICE_COOKIE_NAME)?.value, email);
+  const clientKey = deviceId
+    ? `auth:login-fail:${email}:device:${deviceId}`
+    : `auth:login-fail:${email}:ip:${ip}`;
+  const unknownClientsKey = `auth:login-fail-unknown:${email}`;
+
+  const clientLimit = peekLimit(clientKey, { maxAttempts: MAX_FAILS_PER_CLIENT });
+  const unknownLimit = deviceId
+    ? { limited: false }
+    : peekLimit(unknownClientsKey, { maxAttempts: MAX_FAILS_UNKNOWN_CLIENTS });
+
+  if (clientLimit.limited || unknownLimit.limited) {
+    await logAuditEvent({
+      action: "AUTH_LOGIN_BLOCKED",
+      ipAddress,
+      forwardedFor,
+      userAgent,
+      status: "WARNING",
+      details: {
+        reason: "RATE_LIMITED",
+        emailFingerprint: emailFingerprint(email),
+        knownDevice: Boolean(deviceId),
+      },
+    });
+    return blocked(
+      clientLimit.limited ? clientLimit : unknownLimit,
+      "Too many login attempts for this account. Please try again later."
+    );
+  }
 
   try {
     const user = await findUserByEmail(email);
-    if (!user || !verifyPassword(password, user.passwordHash)) {
+    // An unknown e-mail still costs one full PBKDF2 run (S12).
+    const passwordOk = await verifyPasswordAsync(password, user?.passwordHash || "");
+    if (!user || !passwordOk) {
+      recordAttempt(clientKey, { windowMs: FAIL_WINDOW_MS });
+      if (!deviceId) recordAttempt(unknownClientsKey, { windowMs: UNKNOWN_CLIENTS_WINDOW_MS });
       await logAuditEvent({
         action: "AUTH_LOGIN_FAILED",
+        userId: user?.id || null,
         ipAddress,
+        forwardedFor,
         userAgent,
         status: "FAILURE",
-        details: { emailAttempted: email, reason: "INVALID_CREDENTIALS" },
+        details: {
+          emailFingerprint: emailFingerprint(email),
+          knownUser: Boolean(user),
+          knownDevice: Boolean(deviceId),
+          reason: "INVALID_CREDENTIALS",
+        },
       });
       return apiError("Invalid email or password.", 401, "INVALID_CREDENTIALS");
     }
 
-    const accessToken = signJwt({
-      sub: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      role: user.role,
-    });
-
-    const { token: refreshToken, jti, exp } = signRefreshToken({
-      sub: user.id,
-      role: user.role,
-    });
-
-    try {
-      await createSessionRecord({
-        jti,
-        userId: user.id,
-        ipAddress,
-        userAgent,
-        expiresAt: exp,
-      });
-    } catch {
-      // Non-blocking in case of ephemeral DB setup
-    }
+    clearLimit(clientKey);
+    const tokens = await issueSession({ user, ipAddress, userAgent });
 
     await logAuditEvent({
       action: "AUTH_LOGIN_SUCCESS",
       userId: user.id,
       ipAddress,
+      forwardedFor,
       userAgent,
       status: "SUCCESS",
-      details: { email: user.email, role: user.role },
+      details: { email: user.email, role: user.role, knownDevice: Boolean(deviceId) },
     });
 
     const response = apiSuccess({
@@ -106,10 +134,13 @@ export async function POST(request) {
       },
     });
 
-    response.cookies.set(AUTH_COOKIE_NAME, accessToken, getAuthCookieOptions());
-    response.cookies.set(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
+    setSessionCookies(response, tokens);
+    if (!deviceId) {
+      response.cookies.set(DEVICE_COOKIE_NAME, signDeviceToken(user.email), getDeviceCookieOptions());
+    }
     return response;
-  } catch {
+  } catch (error) {
+    console.error("[auth/login] failed:", error);
     return apiError("Failed to complete login.", 500, "INTERNAL_SERVER_ERROR");
   }
 }

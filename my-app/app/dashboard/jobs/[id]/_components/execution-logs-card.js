@@ -8,7 +8,10 @@ export function ExecutionLogsCard({ job }) {
 
   if (!job) return null;
 
-  const isRunning = job.status === "queued" || job.status === "processing";
+  const isRunning =
+    job.status === "queued" ||
+    job.status === "processing" ||
+    ["queued", "submitting", "running", "cancelling", "importing"].includes(job.lift?.state);
   const createdTime = new Date(job.createdAt).toLocaleTimeString();
   const updatedTime = new Date(job.updatedAt).toLocaleTimeString();
 
@@ -17,13 +20,13 @@ export function ExecutionLogsCard({ job }) {
     {
       time: createdTime,
       level: "INFO",
-      color: "text-blue-400",
+      color: "text-fg-2",
       message: `Job ${job.id} registered in MongoDB store.`,
     },
     {
       time: createdTime,
       level: "STORAGE",
-      color: "text-purple-400",
+      color: "text-fg-2",
       message: `GridFS binary staged: ${job.originalFilename} (${job.fileSizeBytes ? (job.fileSizeBytes / 1024).toFixed(1) + " KB" : "unknown size"}).`,
     },
   ];
@@ -32,42 +35,55 @@ export function ExecutionLogsCard({ job }) {
     logs.push({
       time: updatedTime,
       level: "QUEUE",
-      color: "text-amber-400",
+      color: "text-warn",
       message: `Waiting for analysis-engine worker dispatch slot...`,
     });
   } else if (job.status === "processing") {
     logs.push({
       time: updatedTime,
       level: "STAGE",
-      color: "text-cyan-400",
+      color: "text-fg-2",
       message: `PE Parser & DIE heuristics running on target binary...`,
-    });
-    logs.push({
-      time: updatedTime,
-      level: "LIFTER",
-      color: "text-amber-400",
-      message: `De-obfuscation pipeline stage in progress.`,
     });
   } else if (job.status === "completed") {
     logs.push({
       time: updatedTime,
       level: "STAGE",
-      color: "text-cyan-400",
+      color: "text-fg-2",
       message: `PE structure unpacked & Detect It Easy (DIE) scan finalized.`,
     });
     logs.push({
       time: updatedTime,
       level: "SUCCESS",
-      color: "text-emerald-400",
+      color: "text-ok",
       message: `Analysis completed successfully. JSON report and output artifacts generated.`,
     });
   } else if (job.status === "failed") {
     logs.push({
       time: updatedTime,
       level: "ERROR",
-      color: "text-red-400",
+      color: "text-err",
       message: `Execution halted: ${job.error || "Analysis pipeline returned non-zero exit code."}`,
     });
+  }
+
+  // Lift stage: real state from the engine job (no placeholder).
+  const lift = job.lift;
+  if (lift?.requested) {
+    const liftTime = new Date(lift.finishedAt || lift.startedAt || lift.submittedAt || job.updatedAt).toLocaleTimeString();
+    const color =
+      lift.state === "completed" ? "text-ok" : lift.state === "failed" || lift.state === "rejected" ? "text-err" : "text-warn";
+    let message = `pkb-lift ${lift.state}`;
+    if (lift.progress?.phase && !["completed", "failed", "cancelled", "rejected"].includes(lift.state)) {
+      message += ` (phase ${lift.progress.phase}${lift.progress.round ? `, round ${lift.progress.round}` : ""})`;
+    }
+    if (lift.root?.va || lift.root?.strategy === "dll") {
+      message += ` · root ${lift.root.strategy === "dll" ? "--dll" : `${lift.root.va} (${lift.root.strategy})`}`;
+    }
+    if (lift.liftReport?.functions != null) message += ` · ${lift.liftReport.functions} functions`;
+    if (lift.durationS != null) message += ` · ${lift.durationS.toFixed(1)}s`;
+    if (lift.error?.reason) message += ` · ${lift.error.reason}`;
+    logs.push({ time: liftTime, level: "LIFTER", color, message });
   }
 
   const rawTextLogs = logs
@@ -86,52 +102,49 @@ export function ExecutionLogsCard({ job }) {
   };
 
   return (
-    <div className="mt-6 rounded-lg border border-red-600/60 bg-gradient-to-b from-black to-zinc-900 shadow-xl overflow-hidden">
+    <div className="mt-6 rounded-lg border border-line bg-bg-1 overflow-hidden">
       {/* Terminal Title Bar */}
-      <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="flex gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-red-500/80 inline-block" />
-            <span className="h-3 w-3 rounded-full bg-amber-500/80 inline-block" />
-            <span className="h-3 w-3 rounded-full bg-emerald-500/80 inline-block" />
-          </div>
-          <span className="ml-2 font-mono text-xs font-semibold text-zinc-300">
+      <div className="flex h-9 items-center justify-between gap-3 border-b border-line bg-bg-2 px-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-mono text-xs font-semibold text-fg-1" title={job.originalFilename}>
             analysis-engine.log — {job.originalFilename}
           </span>
         </div>
 
         <div className="flex items-center gap-3">
           {isRunning ? (
-            <span className="inline-flex items-center gap-1.5 text-xs text-amber-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-ping" />
+            <span className="inline-flex items-center gap-1.5 text-xs text-fg-1">
+              <span className="pkb-live-dot h-1.5 w-1.5 rounded-full bg-accent" />
               Live Streaming
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
+            <span className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
               Stream Closed
             </span>
           )}
 
           <button
             onClick={handleCopyLogs}
-            className="rounded border border-zinc-700 bg-zinc-800/80 px-2.5 py-1 text-xs text-zinc-300 hover:border-zinc-500 hover:text-white transition"
+            className="pkb-press min-w-[5.5rem] rounded-md border border-line-strong bg-bg-1 px-2.5 py-1 text-xs text-fg-1 hover:bg-bg-hover hover:text-fg-0"
           >
-            {copied ? "Copied" : "Copy Logs"}
+            <span key={copied ? "copied" : "copy"} className={`inline-block ${copied ? "pkb-morph text-ok" : ""}`}>
+              {copied ? "Copied" : "Copy Logs"}
+            </span>
           </button>
         </div>
       </div>
 
       {/* Terminal Body */}
-      <div className="bg-zinc-950 p-4 font-mono text-xs text-zinc-300 space-y-1.5 overflow-x-auto max-h-72">
+      <div className="pkb-contain max-h-72 space-y-1 overflow-auto bg-bg-0 p-4 font-mono text-xs text-fg-1">
         {logs.map((entry, idx) => (
           <div key={idx} className="flex items-start gap-2 leading-relaxed">
-            <span className="text-zinc-600 select-none">[{entry.time}]</span>
-            <span className={`font-semibold ${entry.color}`}>[{entry.level}]</span>
-            <span className="text-zinc-300">{entry.message}</span>
+            <span className="tabular shrink-0 select-none text-fg-faint">[{entry.time}]</span>
+            <span className={`shrink-0 font-semibold ${entry.color}`}>[{entry.level}]</span>
+            <span className="min-w-0 break-words text-fg-1">{entry.message}</span>
           </div>
         ))}
         {isRunning && (
-          <div className="flex items-center gap-2 pt-1 text-zinc-500 animate-pulse">
+          <div className="pkb-live-dot flex items-center gap-2 pt-1 text-fg-muted">
             <span>&gt;</span>
             <span>Awaiting pipeline emitter signal...</span>
           </div>

@@ -1,0 +1,9 @@
+LIBRARY edge_dll_exports
+EXPORTS
+  Sum3=sub_180001150_native @1
+  GetHidden=sub_180001040_native @2
+  g_table=pkb_export_3 @3 DATA
+  FwdCmp=kernel32.lstrcmpA
+  pkb_noname_7=sub_180001050_native @7 NONAME
+  pkb_noname_8=sub_1800010c0_native @8 NONAME
+  pkb_noname_9=sub_180001020_native @9 NONAME

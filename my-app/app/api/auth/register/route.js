@@ -1,15 +1,7 @@
-import {
-  AUTH_COOKIE_NAME,
-  REFRESH_COOKIE_NAME,
-  getAuthCookieOptions,
-  getRefreshCookieOptions,
-  hashPassword,
-  signJwt,
-  signRefreshToken,
-} from "@/lib/auth/index";
-import { createSessionRecord } from "@/lib/auth/sessions";
+import { hashPasswordAsync } from "@/lib/auth/index";
 import { enforceRateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
-import { extractClientInfo, logAuditEvent } from "@/lib/security/audit-logger";
+import { emailFingerprint, extractClientInfo, logAuditEvent } from "@/lib/security/audit-logger";
+import { issueSession, setSessionCookies } from "@/lib/session/index";
 import { createUser } from "@/lib/users/store";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import { validateJson } from "@/lib/api/validation";
@@ -17,31 +9,36 @@ import { registerSchema } from "@/lib/api/schemas";
 
 export const runtime = "nodejs";
 
+function blocked(rateLimit) {
+  return apiError(
+    "Too many registration attempts. Please try again later.",
+    429,
+    "RATE_LIMITED",
+    null,
+    {},
+    rateLimitHeaders(rateLimit)
+  );
+}
+
 export async function POST(request) {
-  const { ipAddress, userAgent } = extractClientInfo(request);
+  const { ipAddress, userAgent, forwardedFor } = extractClientInfo(request);
 
-  const rateLimit = enforceRateLimit(request, "auth:register", {
-    maxAttempts: 5,
-    windowMs: 60 * 60 * 1000,
+  // S5: a per-client limit before any hashing. Without trusted proxies all
+  // clients share the "direct" bucket, so it is generous.
+  const clientLimit = enforceRateLimit(request, "auth:register-client", {
+    maxAttempts: 30,
+    windowMs: 10 * 60 * 1000,
   });
-
-  if (rateLimit.limited) {
+  if (clientLimit.limited) {
     await logAuditEvent({
       action: "AUTH_REGISTER_BLOCKED",
       ipAddress,
+      forwardedFor,
       userAgent,
       status: "WARNING",
-      details: { reason: "RATE_LIMITED" },
+      details: { reason: "RATE_LIMITED_CLIENT" },
     });
-
-    return apiError(
-      "Too many registration attempts. Please try again later.",
-      429,
-      "RATE_LIMITED",
-      null,
-      {},
-      rateLimitHeaders(rateLimit)
-    );
+    return blocked(clientLimit);
   }
 
   const validation = await validateJson(request, registerSchema);
@@ -49,51 +46,50 @@ export async function POST(request) {
     return validation.response;
   }
 
+  const rateLimit = enforceRateLimit(request, "auth:register", {
+    maxAttempts: 5,
+    windowMs: 60 * 60 * 1000,
+    key: String(validation.data.email || "").toLowerCase(),
+  });
+
+  if (rateLimit.limited) {
+    await logAuditEvent({
+      action: "AUTH_REGISTER_BLOCKED",
+      ipAddress,
+      forwardedFor,
+      userAgent,
+      status: "WARNING",
+      details: { reason: "RATE_LIMITED" },
+    });
+    return blocked(rateLimit);
+  }
+
   const { fullName, email, password } = validation.data;
 
   try {
-    const passwordHash = hashPassword(password);
+    // S5: hashed on the libuv thread pool, not the event loop.
+    const passwordHash = await hashPasswordAsync(password);
     const user = await createUser({ fullName, email, passwordHash });
 
     if (!user) {
       await logAuditEvent({
         action: "AUTH_REGISTER_CONFLICT",
         ipAddress,
+        forwardedFor,
         userAgent,
         status: "FAILURE",
-        details: { emailAttempted: email, reason: "USER_ALREADY_EXISTS" },
+        details: { emailFingerprint: emailFingerprint(email), reason: "USER_ALREADY_EXISTS" },
       });
       return apiError("User already exists.", 409, "USER_ALREADY_EXISTS");
     }
 
-    const accessToken = signJwt({
-      sub: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      role: user.role,
-    });
-
-    const { token: refreshToken, jti, exp } = signRefreshToken({
-      sub: user.id,
-      role: user.role,
-    });
-
-    try {
-      await createSessionRecord({
-        jti,
-        userId: user.id,
-        ipAddress,
-        userAgent,
-        expiresAt: exp,
-      });
-    } catch {
-      // Non-blocking in ephemeral setup
-    }
+    const tokens = await issueSession({ user, ipAddress, userAgent });
 
     await logAuditEvent({
       action: "AUTH_REGISTER_SUCCESS",
       userId: user.id,
       ipAddress,
+      forwardedFor,
       userAgent,
       status: "SUCCESS",
       details: { email: user.email, role: user.role },
@@ -111,10 +107,9 @@ export async function POST(request) {
       201
     );
 
-    response.cookies.set(AUTH_COOKIE_NAME, accessToken, getAuthCookieOptions());
-    response.cookies.set(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
-    return response;
-  } catch {
+    return setSessionCookies(response, tokens);
+  } catch (error) {
+    console.error("[auth/register] failed:", error);
     return apiError(
       "Failed to complete registration.",
       500,

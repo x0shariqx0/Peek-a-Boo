@@ -7,22 +7,23 @@ export function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <div className="flex h-8 w-24 items-center justify-center rounded border border-zinc-800 bg-zinc-900/60 text-xs text-zinc-500">
+      <div className="flex h-7 w-24 items-center justify-center rounded-md border border-line bg-bg-0 text-xs text-fg-muted">
         Theme...
       </div>
     );
   }
 
   return (
-    <div className="flex items-center rounded-lg border border-zinc-800 bg-zinc-950/80 p-0.5 text-xs">
+    <div className="grid grid-cols-3 rounded-md border border-line bg-bg-0 p-0.5 text-xs">
       <button
         type="button"
         onClick={() => setTheme("light")}
+        aria-pressed={theme === "light"}
         title="Light theme"
-        className={`flex items-center gap-1 rounded px-2 py-1 transition-all ${
+        className={`flex items-center justify-center gap-1 rounded px-2 py-1 transition-colors duration-(--dur-fast) ${
           theme === "light"
-            ? "bg-zinc-200 text-zinc-900 font-semibold shadow-sm"
-            : "text-zinc-400 hover:text-zinc-200"
+            ? "bg-bg-hover text-fg-0 font-semibold"
+            : "text-fg-muted hover:text-fg-0"
         }`}
       >
         <svg
@@ -51,11 +52,12 @@ export function ThemeToggle() {
       <button
         type="button"
         onClick={() => setTheme("dark")}
+        aria-pressed={theme === "dark"}
         title="Dark theme"
-        className={`flex items-center gap-1 rounded px-2 py-1 transition-all ${
+        className={`flex items-center justify-center gap-1 rounded px-2 py-1 transition-colors duration-(--dur-fast) ${
           theme === "dark"
-            ? "bg-red-600 text-white font-semibold shadow-sm"
-            : "text-zinc-400 hover:text-zinc-200"
+            ? "bg-bg-hover text-fg-0 font-semibold"
+            : "text-fg-muted hover:text-fg-0"
         }`}
       >
         <svg
@@ -76,11 +78,12 @@ export function ThemeToggle() {
       <button
         type="button"
         onClick={() => setTheme("system")}
+        aria-pressed={theme === "system"}
         title="Follow system theme"
-        className={`flex items-center gap-1 rounded px-2 py-1 transition-all ${
+        className={`flex items-center justify-center gap-1 rounded px-2 py-1 transition-colors duration-(--dur-fast) ${
           theme === "system"
-            ? "bg-zinc-700 text-zinc-100 font-semibold shadow-sm"
-            : "text-zinc-400 hover:text-zinc-200"
+            ? "bg-bg-hover text-fg-0 font-semibold"
+            : "text-fg-muted hover:text-fg-0"
         }`}
       >
         <svg

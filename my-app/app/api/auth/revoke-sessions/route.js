@@ -1,34 +1,26 @@
-import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/auth/index";
 import { revokeAllUserSessions } from "@/lib/auth/sessions";
 import { extractClientInfo, logAuditEvent } from "@/lib/security/audit-logger";
+import { getRequestUser } from "@/lib/session/index";
 import { apiError, apiSuccess } from "@/lib/api/response";
 
 export const runtime = "nodejs";
 
+/** End every other session of the user; this browser stays signed in (S2). */
 export async function POST(request) {
-  const { ipAddress, userAgent } = extractClientInfo(request);
+  const client = extractClientInfo(request);
 
-  const token =
-    request.cookies.get(AUTH_COOKIE_NAME)?.value ||
-    request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-
-  if (!token) {
+  const user = await getRequestUser(request);
+  if (!user) {
     return apiError("Unauthorized", 401, "UNAUTHORIZED");
   }
 
-  const payload = verifyJwt(token);
-  if (!payload?.sub) {
-    return apiError("Invalid session", 401, "INVALID_SESSION");
-  }
-
   try {
-    const revokedCount = await revokeAllUserSessions(payload.sub);
+    const revokedCount = await revokeAllUserSessions(user.id, { exceptFamilyId: user.sid });
 
     await logAuditEvent({
       action: "SESSIONS_REVOKE_ALL",
-      userId: payload.sub,
-      ipAddress,
-      userAgent,
+      userId: user.id,
+      ...client,
       status: "SUCCESS",
       details: { revokedCount },
     });
@@ -36,9 +28,10 @@ export async function POST(request) {
     return apiSuccess({
       revokedAll: true,
       revokedCount,
-      message: "All active sessions have been successfully invalidated.",
+      message: "All other sessions have been signed out.",
     });
-  } catch {
+  } catch (error) {
+    console.error("[auth/revoke-sessions] failed:", error);
     return apiError("Failed to revoke sessions.", 500, "INTERNAL_SERVER_ERROR");
   }
 }
