@@ -68,7 +68,7 @@ export default function NewAnalysisPage() {
   const [externFile, setExternFile] = useState(null);
   const [uploadErrors, setUploadErrors] = useState({});
 
-  const liftable = probe ? probe.liftable : true;
+  const liftable = !probe || probe.liftable === true;
   const liftActive = liftEnabled && liftable && lifterAvailable;
 
   const liftOptions = useMemo(() => {

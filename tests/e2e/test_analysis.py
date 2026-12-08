@@ -56,7 +56,9 @@ def test_non_pe_file_is_refused(admin, base_url, tmp_path):
     wait(admin).until(lambda d: len(refusal_alerts(d)) >= 1)
     assert "no MZ signature" in refusal_alerts(admin)[0].text
     # Lifting is switched off for a file that is not a PE image.
-    assert not admin.find_element(By.ID, "lift-enabled").is_selected()
+    lift_switch = (By.ID, "lift-enabled")
+    wait(admin).until(EC.element_located_selection_state_to_be(lift_switch, False))
+    assert not admin.find_element(*lift_switch).is_enabled()
     snap(admin, "06-non-pe-refused")
 
     # Submitting anyway shows the form error too, and no job is created.

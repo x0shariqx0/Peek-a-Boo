@@ -16,11 +16,8 @@ concurrency:
 
 jobs:
   code-quality-and-tests:
-    name: Lint, Test & Build Matrix
+    name: Lint, Test & Build
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: ['20.x', '22.x']
 
     defaults:
       run:
@@ -30,10 +27,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js ${{ matrix.node-version }}
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: '22.x'
           cache: 'npm'
           cache-dependency-path: './my-app/package-lock.json'
 
@@ -116,8 +113,13 @@ jobs:
             -e JWT_SECRET="$(openssl rand -hex 32)" \
             -e MONGODB_URI="mongodb://127.0.0.1:27017/peekaboo" \
             peekaboo-web:test
-          sleep 8
-          docker ps
-          # Container must answer HTTP request cleanly
-          curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health | grep -E "^(200|503)$" || exit 1
-          docker stop test-web
+          trap 'docker rm -f test-web >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 12); do
+            status=$(curl --silent --max-time 5 --output /dev/null --write-out "%{http_code}" http://localhost:3000/api/health || true)
+            case "$status" in
+              200|503) exit 0 ;;
+            esac
+            sleep 2
+          done
+          docker logs --tail 50 test-web
+          exit 1

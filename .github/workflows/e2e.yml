@@ -46,7 +46,11 @@ jobs:
             web=$(docker inspect -f '{{.State.Health.Status}}' peekaboo-web 2>/dev/null || true)
             eng=$(docker inspect -f '{{.State.Health.Status}}' pe-analyzer 2>/dev/null || true)
             echo "web=$web engine=$eng"
-            if [ "$web" = healthy ] && [ "$eng" = healthy ]; then exit 0; fi
+            if [ "$web" = healthy ] && [ "$eng" = healthy ] \
+              && curl --fail --silent --max-time 5 http://localhost:3000/api/health >/dev/null \
+              && docker compose ps --status running --services lift-worker | grep -Fxq lift-worker; then
+              exit 0
+            fi
             sleep 5
           done
           docker compose ps
@@ -74,7 +78,9 @@ jobs:
 
       - name: Collect container logs
         if: failure()
-        run: mkdir -p tests/e2e/artifacts && docker compose logs --no-color > tests/e2e/artifacts/compose.log 2>&1 || true
+        run: |
+          mkdir -p tests/e2e/artifacts
+          docker compose logs --no-color web analysis-engine lift-worker mongodb > tests/e2e/artifacts/compose.log 2>&1 || true
 
       - name: Upload screenshots, page sources and logs
         if: always()

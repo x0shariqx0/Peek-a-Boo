@@ -1,0 +1,39 @@
+services:
+  web:
+    build: !reset null
+    image: ghcr.io/${PKB_REGISTRY_OWNER:?Set PKB_REGISTRY_OWNER}/peekaboo-web:${PKB_IMAGE_TAG:?Set PKB_IMAGE_TAG}
+    ports: !override
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+    environment:
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-0}
+
+  analysis-engine:
+    build: !reset null
+    image: ghcr.io/${PKB_REGISTRY_OWNER:?Set PKB_REGISTRY_OWNER}/peekaboo-engine:${PKB_IMAGE_TAG:?Set PKB_IMAGE_TAG}
+
+  lift-worker:
+    image: ghcr.io/${PKB_REGISTRY_OWNER:?Set PKB_REGISTRY_OWNER}/peekaboo-engine:${PKB_IMAGE_TAG:?Set PKB_IMAGE_TAG}
+    pull_policy: missing
+
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      PKB_DOMAIN: ${PKB_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    networks: [frontend]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_started
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}

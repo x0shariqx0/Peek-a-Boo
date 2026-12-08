@@ -18,7 +18,7 @@ on:
       deploy:
         description: 'Also deploy to the VM (otherwise only publish the images)'
         type: boolean
-        default: true
+        default: false
 
 concurrency:
   group: deploy
@@ -26,11 +26,14 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   publish:
     name: Build and push images to GHCR
+    permissions:
+      actions: read
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
@@ -40,6 +43,23 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Require CI and Selenium on the release commit
+        if: github.event_name == 'push' || inputs.deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          for workflow in ci.yml e2e.yml; do
+            conclusion=$(gh api --method GET \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+              -f head_sha="$commit" -f event=push -f per_page=100 \
+              --jq '[.workflow_runs[] | select(.head_branch == "main" or .head_branch == "master")] | max_by([.run_number, .run_attempt]) | .conclusion // "missing"')
+            if [ "$conclusion" != success ]; then
+              echo "::error::$workflow must pass on a push to main or master for $commit (found: ${conclusion:-missing})."
+              exit 1
+            fi
+          done
 
       - name: Image owner and tag
         id: meta
@@ -103,6 +123,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
+    permissions:
+      contents: read
+      packages: read
     env:
       HOST: ${{ secrets.DEPLOY_HOST }}
       DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -147,47 +170,43 @@ jobs:
             docker-compose.yml scripts/init-secrets.sh database/init/ deploy/ \
             "vm:$DEPLOY_PATH/"
 
-      - name: Write the server .env on the first deploy, then set the image tag
-        run: |
-          ssh vm "cd '$DEPLOY_PATH' && if [ ! -f .env ]; then
-              {
-                echo 'COMPOSE_FILE=docker-compose.yml:deploy/docker-compose.prod.yml'
-                echo 'PKB_REGISTRY_OWNER=$OWNER'
-                echo 'PKB_IMAGE_TAG=$TAG'
-                if [ -n '$PKB_DOMAIN' ]; then
-                  echo 'COMPOSE_PROFILES=https'
-                  echo 'PKB_DOMAIN=$PKB_DOMAIN'
-                  echo 'TRUSTED_PROXY_COUNT=1'
-                fi
-              } > .env && chmod 600 .env
-            fi
-            if grep -q '^PKB_IMAGE_TAG=' .env; then
-              sed -i 's/^PKB_IMAGE_TAG=.*/PKB_IMAGE_TAG=$TAG/' .env
-            else
-              echo 'PKB_IMAGE_TAG=$TAG' >> .env
-            fi"
-
-      - name: Pull the images and restart
+      - name: Configure the production Compose deployment and pull images
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
         run: |
-          # The job token can read this repository's packages; it is removed
-          # from the VM again right after the pull.
-          printf '%s' "$GHCR_TOKEN" | ssh vm "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
-          ssh vm "cd '$DEPLOY_PATH' && docker compose pull; rc=\$?; docker logout ghcr.io; exit \$rc"
-          ssh vm "cd '$DEPLOY_PATH' && docker compose up -d --remove-orphans && docker image prune -f"
+          ssh vm "cd '$DEPLOY_PATH' && umask 077 && touch .env && chmod 600 .env &&
+            sed -i '/^COMPOSE_FILE=/d; /^PKB_REGISTRY_OWNER=/d; /^PKB_IMAGE_TAG=/d' .env &&
+            printf '%s\n' 'COMPOSE_FILE=docker-compose.yml:deploy/docker-compose.prod.yml' \
+              'PKB_REGISTRY_OWNER=$OWNER' 'PKB_IMAGE_TAG=$TAG' >> .env &&
+            if [ -n '$PKB_DOMAIN' ]; then
+              sed -i '/^COMPOSE_PROFILES=/d; /^PKB_DOMAIN=/d; /^TRUSTED_PROXY_COUNT=/d' .env &&
+              printf '%s\n' 'COMPOSE_PROFILES=https' 'PKB_DOMAIN=$PKB_DOMAIN' 'TRUSTED_PROXY_COUNT=1' >> .env
+            fi"
+          printf '%s' "$GHCR_TOKEN" | ssh vm "cd '$DEPLOY_PATH' &&
+            trap 'docker logout ghcr.io >/dev/null' EXIT &&
+            docker login ghcr.io -u '$GHCR_USER' --password-stdin &&
+            docker compose config --quiet && docker compose pull"
+          ssh vm "cd '$DEPLOY_PATH' && docker compose up -d --no-build --pull never --remove-orphans"
 
       - name: Wait until web and engine are healthy
         run: |
           for i in $(seq 1 60); do
-            state=$(ssh vm "docker inspect -f '{{.State.Health.Status}}' peekaboo-web pe-analyzer" | tr '\n' ' ')
+            state=$(ssh vm "docker inspect -f '{{.State.Health.Status}}' peekaboo-web pe-analyzer" | tr '\n' ' ' || true)
             echo "web, engine: $state"
-            [ "$state" = "healthy healthy " ] && exit 0
+            if [ "$state" = "healthy healthy " ] \
+              && ssh vm "cd '$DEPLOY_PATH' && docker compose ps --status running --services lift-worker | grep -Fxq lift-worker" \
+              && ssh vm "curl --fail --silent --max-time 5 http://127.0.0.1:3000/api/health >/dev/null"; then
+              exit 0
+            fi
             sleep 5
           done
           ssh vm "cd '$DEPLOY_PATH' && docker compose ps && docker compose logs --tail 50 web analysis-engine"
           exit 1
+
+      - name: Verify HTTPS health
+        if: vars.PKB_DOMAIN != ''
+        run: curl --fail --silent --show-error --max-time 15 --retry 5 --retry-all-errors "https://$PKB_DOMAIN/api/health"
 
       - name: Summary
         run: |
