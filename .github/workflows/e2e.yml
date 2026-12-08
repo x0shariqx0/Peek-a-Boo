@@ -34,11 +34,36 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
-      - name: Build images
-        run: docker compose build
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Build directly with Buildx to avoid Compose/Bake entitlement forwarding
+      # errors. Load both images into Docker so Compose can start the stack.
+      - name: Build web image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./my-app
+          tags: peekaboo-web:latest
+          push: false
+          load: true
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+      - name: Build engine image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./FYP_initial_analyzer
+          build-contexts: lifter=./lifter
+          build-args: |
+            WITH_COFF=1
+          tags: pe-pipeline:0.5-bundle
+          push: false
+          load: true
+          cache-from: type=gha,scope=engine
+          cache-to: type=gha,scope=engine,mode=max
 
       - name: Start the stack
-        run: docker compose up -d
+        run: docker compose up -d --no-build
 
       - name: Wait until web and engine are healthy
         run: |
