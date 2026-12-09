@@ -1,0 +1,2957 @@
+
+COMSATS University, Islamabad Pakistan
+
+Project Name
+PEEK-A-BOO: An Automated LLVM-Based Framework for De-Obfuscation of Obfuscated PE Binaries
+
+By
+
+Shariq Ali Jia Abbasi      CIIT/SP23-BCT-047/ISB
+Abdul Mouize      CIIT/SP23-BCT-002/ISB
+
+
+SupervisorDr. Farhana Jabeen
+
+Bachelor of Science in Cybersecurity (2023-2027)
+
+The candidate confirms that the work submitted is their own and appropriate credit has been given where reference has been made to the work of others.
+
+
+COMSATS University, Islamabad Pakistan
+
+
+PEEK-A-BOO: An Automated LLVM-Based Framework for De-Obfuscation of Obfuscated PE Binaries
+
+A project presented to
+COMSATS University, Islamabad
+
+
+In partial fulfillment
+of the requirement for the degree of
+
+
+
+Bachelor of Science in Cybersecurity (2023-2027)
+
+By
+
+
+Shariq Ali Jia AbbasiCIIT/SP23-BCT-047/ISB
+Abdul MouizeCIIT/SP23-BCT-002/ISB
+
+DECLARATION
+We hereby declare that this software, neither whole nor as a part, has been copied out from any source. It is further declared that we have developed this software and accompanied report entirely on the basis of our personal efforts. If any part of this project is proved to be copied out from any source or found to be a reproduction of some other, we will stand by the consequences. No Portion of the work presented has been submitted of any application for any other degree or qualification of this or any other university or institute of learning.
+
+Shariq Ali Jia Abbasi                                                                                Abdul Mouize
+
+---------------------------                                                                      ---------------------------
+
+
+
+
+
+
+CERTIFICATE OF APPROVAL
+It is to certify that the final year project of BS (CS) Dukan was developed by SHARIQ ALI JIA ABBASI (CIIT/SP23-BCT-047) and ABDUL MOUIZE (CIIT/SP23-BCT-002) under the supervision of Dr. FARHANA JABEEN and that in her opinion; it is fully adequate, in scope and quality for the degree of Bachelors of Science in Cybersecurity. 
+
+
+
+
+
+
+---------------------------------------
+Supervisor
+
+
+
+---------------------------------------
+External Examiner
+
+
+
+
+---------------------------------------
+Head of Department
+(Department of Computer Science)
+
+
+
+
+EXECUTIVE SUMMARY
+In modern reverse engineering and malware analysis, obfuscated Windows Portable Executable (PE) binaries remain a significant challenge. Malware authors and software protectors routinely employ techniques such as packing, control-flow flattening, opaque predicates, string encryption, and anti-debugging mechanisms that distort program structure and conceal execution intent. Traditional approaches—manual debugging, signature-based unpacking, and heuristic deobfuscation scripts—are often time-consuming, fragile across evolving variants, and difficult to scale for large volumes of samples. As a result, analysts frequently encounter slow turnaround times and inconsistent outputs when attempting to reconstruct readable logic from heavily protected binaries.
+
+To address these limitations, PEEK-A-BOO is proposed as an automated deobfuscation framework built on top of the LLVM infrastructure. By leveraging compiler-level program analysis and transformation techniques, the system aims to recover clearer, more structured representations of program behavior rather than relying solely on surface-level pattern matching. This approach enhances resilience against complex and context-dependent obfuscation strategies while maintaining extensibility to adapt to emerging techniques.
+
+The solution follows an end-to-end analysis workflow: users can submit PE binaries for processing, monitor job execution, and retrieve generated output artifacts for further inspection and reporting. By automating repetitive analysis steps and producing more consistent deobfuscation results, the framework aims to reduce analyst workload, accelerate triage processes, and provide a scalable foundation for practical malware and protected software analysis.
+Abstract
+The proposed project, PEEK-A-BOO: Automated LLVM-Based De-Obfuscation Framework for Obfuscated PE Binaries, is developed to streamline reverse engineering and security analysis by improving the recovery of readable program logic from heavily obfuscated Windows executables. Existing systems and practices typically rely on manual debugging, signature-based unpacking, and heuristic deobfuscation tools that are often brittle across variants and require significant analyst effort. Current solutions also produce fragmented outputs and inconsistent results, making large-scale triage and repeatable analysis difficult. The project targets these challenges by leveraging compiler-grade LLVM analysis and transformation techniques to systematically normalize obfuscated constructs and reduce dependence on adhoc patterns. It also addresses the opportunity to make deobfuscation workflows more scalable and structured through automated processing and consistent artifact generation. A key grey area is the lack of an integrated approach that combines robust program-analysis-driven deobfuscation with an end-to-end workflow for submitting samples, tracking processing, and obtaining outputs in a repeatable manner. The main objectives are to design an automated pipeline that ingests obfuscated PE binaries, apply LLVM-based methods to recover clearer code structure and semantics, and generate usable deobfuscated artifacts for downstream inspection. Additionally, the project aims to provide job-based execution with progress tracking to support multiple analyses reliably and efficiently. Finally, it seeks to produce outputs that are consistent, reproducible, and practical for reporting and further security investigation. The final product delivers a scalable and more dependable deobfuscation solution that reduces manual workload, accelerates analysis, and improves the quality of insights derived from protected or malicious executables
+
+
+
+
+
+
+
+
+Acknowledgement
+All praise is to Almighty Allah who bestowed upon us a minute portion of His boundless knowledge by virtue of which we were able to accomplish this challenging task.
+
+We are greatly indebted to our project supervisor DR. Farhana Jabeen. Without their personal supervision, advice and valuable guidance, completion of this project would have been doubtful. We are grateful to them for their encouragement and continual help during this work.
+
+And we are also thankful to our parents and family who have been a constant source of encouragement for us and brought us with the values of honesty & hard work
+
+
+
+
+
+
+Shariq Ali Jia Abbasi                                                                            Abdul Mouize 
+
+---------------------------                                                                      ---------------------------
+
+
+
+
+
+
+
+
+
+Abbreviations
+SRS
+Software Require Specification
+PC
+Personal Computer
+CFG
+Control Flow Graph
+CLI
+Command Line Interface
+API
+Application Programming Interface
+LLVM IR
+LLVM Intermediary Language
+PE
+Portable Executable
+
+Table of Contents
+Abstractv
+1Chapter 1: Introduction and Problem Definition1
+1.1Overview of the Project1
+1.2Vision Statement1
+1.3Problem Statement1
+1.4Problem Solution2
+1.5Objectives of the Proposed System2
+1.6Scope3
+1.6.1Limitations/Constraints4
+1.7Modules4
+1.7.1Module 1: Binary Intake, Validation, and Pre-Analysis4
+1.7.1Module 2: PE Parsing5
+1.7.2Module 3: CFG Construction5
+1.7.3Module 4: LLVM IR Lifting5
+1.7.4Module 5: Backend Development5
+1.7.5Module 6: Frontend Development6
+1.7.6Module 7: CI/CD and Deployment6
+1.7.7Module 8: LLVM IR Optimizations6
+1.7.8Module 9: Documentation and Reporting7
+1.8Related System Analysis/Literature Review7
+1.8.1Literature Review7
+1.8.2Related System Analysis8
+1.9Tools and Technologies8
+1.10Project Contribution9
+1.11Relevance to Course Modules10
+2Chapter 2: Requirement Analysis11
+1.9User Classes and Characteristics11
+1.10Operating Environment12
+1.11Design and Implementation Constraints13
+1.12Use case Diagram.14
+1.13Requirement Identifying Technique15
+The Mockup-Based Requirement Analysis15
+2.1.1Mockup 1 – Register Account16
+2.1.2Mockup 2 – Login Page17
+2.1.3Mockup 3 – Dashboard Page Layout / Navigation18
+2.1.4Mockup 4 – Dashboard Overview19
+2.1.5Mockup 5 – New Analysis / upload console20
+2.1.6Mockup 6 – My Jobs / Jobs Queue21
+2.1.7Job Details / Progress Viewer21
+2.1.8Mockup 8 – Settings Page23
+2.1.9Mockup 9 – Profile Setting page23
+2.1.10Mockup 10 – Password Setting page24
+2.1.11Mockup 11 – Help Page25
+Event-Response Table26
+1.14Non-Functional Requirements28
+2.1.12Reliability28
+2.1.13Usability28
+2.1.14Performance29
+2.1.15Security29
+2.1.16Maintainability29
+2.1.17Scalability30
+2.1.18Availability30
+2.1.19Data Management and Storage30
+1.15External Interface Requirements31
+2.1.20User Interfaces Requirements31
+2.1.21Software interfaces32
+2.1.22Hardware interfaces33
+2.1.23Communications interfaces35
+3Chapter 3: Design and Architecture38
+3.1System Architecture Overview38
+3.1.1Purpose38
+3.2Technologies and Services40
+3.3Architecture Style / Pattern41
+3.3.1Microservices Architecture (Primary Pattern):41
+3.3.2Client–Server Architecture (Supporting Pattern)42
+3.3.3Worker-Based Asynchronous Processing42
+3.4Design Models43
+3.4.1Object Oriented Development Approach43
+3.5Data Design69
+3.5.1Main Data Entities69
+3.5.2Data Storage Strategy70
+3.5.3Data Dictionary73
+3.5.4Data Integrity and Security78
+4Chapter 4: Implementation80
+4.1Project Methodology & Algorithms80
+4.1.1Project Methodology (Step-by-Step Approach)80
+4.1.2Algorithm82
+4.2Security Techniques (PEEK-A-BOO)85
+4.3External APIs/SDKs87
+4.4User Interface88
+4.4.1Landing Page:88
+4.4.2Registration Screen88
+4.4.3Login Screen89
+4.4.4Dashboard Overview90
+4.4.5New Analysis / Upload Console90
+4.4.6My Jobs / Job Queue91
+4.4.7Job Details & Progress Viewer91
+4.4.8Settings Page92
+4.4.9Deployment92
+5Chapter 5: Testing and Evaluation94
+5.1Unit Testing94
+5.1.1Unit Test 1: Authentication — validate_credentials()94
+5.1.2Unit Test 2:94
+5.1.3Unit Test 3: Intake Validation — check_pe_format()95
+5.1.4Unit Test 4: Analysis Engine — run_die_analysis()95
+5.1.5Unit Test 5: Analysis Engine — run_capa_analysis()95
+5.1.6Unit Test 6: Binary Lifter — loadPE() and repairMalformedPHIs()96
+5.2Functional Testing96
+5.2.1Functional Test 1: Upload PE Binary and Generate Report96
+5.2.2Functional Test 2: Full Prototype Pipeline Output97
+5.2.3Functional Test 3: Binary Lifting & ABI De-obfuscation97
+5.3Business Rules Testing97
+5.3.1Conditions98
+5.3.2Actions98
+5.4Integration Testing98
+5.4.1Integration Test 1: Web UI ? API ? MongoDB ? Python Engine99
+5.4.2Integration Test 2: Python Orchestrator ? Lifter Engine (pkb-lift)99
+6Chapter 6: Conclusion and Future Work100
+6.1Conclusion100
+6.2Future Work101
+6.2.1End-to-End Analysis Deployment101
+6.2.2UI/UX Enhancements101
+6.2.3System Scalability and Optimization101
+6.2.4External Tool Integrations102
+6.2.5Research-Oriented Extensions102
+6.2.6Summary102
+7Chapter 7: References103
+7.1Books103
+7.2Journal Articles103
+7.3Conference Proceedings103
+7.4Web Sources103
+8Chapter 8: Plagiarism Report105
+
+
+List of Figures
+Figure 1 Use Case Diagram14
+Figure 2 Mockup Register Account16
+Figure 3 Mockup login17
+Figure 4 Mockup Dashboard18
+Figure 5 Mockup Overview19
+Figure 6 Mockup New Analysis/ Upload console20
+Figure 7 Mockup My Jobs & Queue21
+Figure 8 Mockup Project progress22
+Figure 9 Mockup Settings Page23
+Figure 10 Mockup Profile Update24
+Figure 11 Mockup Password Change25
+Figure 12 Mockup Help & Docs26
+Figure 13-High Level Architecture39
+Figure 14-NextJs and Analyzer CD44
+Figure 15-PE Analysis Pipeline CD44
+Figure 16-PKB45
+Figure 17- Binary intake and validation AD46
+Figure 18-PE parsing AD47
+Figure 19-CFG Construction AD48
+Figure 20-LLVM IR Lifting AD49
+Figure 21-Backend Development AD50
+Figure 22-Frontend Development AD52
+Figure 23-LLVM IR Optimizations AD52
+Figure 24-Main Activity Diagram54
+Figure 25-Binary intake and validation SD55
+Figure 26-PE Parsing SD56
+Figure 27-CFG Construction SD57
+Figure 28-LLVM IR Lifting SD58
+Figure 29-Backend Development SD59
+Figure 30-Frontend Development SD61
+Figure 31-LLVM IR Optimizations SD61
+Figure 32- Binary intake and validation STD62
+Figure 33- PE Parsing STD63
+Figure 34-CFG construction STD64
+Figure 35-LLVM IR Lifting STD66
+Figure 36-Backend STD67
+Figure 37-Frontend STD67
+Figure 38-LLVM IR Optimizations STD68
+
+
+Chapter 1: Introduction and Problem Definition
+Overview of the Project
+
+This project presents PEEK-A-BOO, an automated framework for de-obfuscation and analysis of obfuscated Windows Portable Executable (PE) binaries to support malware analysis and reverse engineering workflows. Obfuscation techniques such as packing, junk code insertion, string encryption, API hiding, and anti-debugging commonly degrade program readability and increase the time required for manual investigation, while existing toolchains are often fragmented and difficult to apply consistently across diverse samples. The proposed approach leverages compiler-grade program analysis and transformation principles inspired by LLVM-based workflows to normalize common obfuscation artifacts and recover clearer, more structured representations of program logic, without focusing on control-flow flattening or mixed boolean-arithmetic (MBA) logic. The framework is designed around a repeatable, job-based processing pipeline that enables sample submission, progress tracking, and generation of practical output artifacts for downstream inspection and reporting. Overall, PEEK-A-BOO aims to reduce repetitive manual effort, improve consistency of analysis outcomes, and provide a scalable foundation for real-world investigation of protected or malicious PE binaries.
+Vision Statement
+
+For security analysts, incident responders, and reverse engineers who need faster and more reliable understanding of suspicious or protected Windows executables, **PEEK-A-BOO** is an automated PE de-obfuscation and analysis framework that streamlines binary triage by producing clearer, more usable artifacts through repeatable, LLVM-inspired program analysis and transformation workflows. Unlike manual debugging and fragmented, heuristic-driven toolchains, our product delivers a consistent end-to-end processing pipeline that reduces analyst workload, improves turnaround time, and scales to real-world sample volumes while remaining extensible to evolving obfuscation techniques.
+Problem Statement
+
+Obfuscated Windows Portable Executable (PE) binaries are increasingly prevalent in malware and protected software, and they significantly hinder reverse engineering, digital forensics, and incident-response activities. Obfuscation techniques such as packing, junk code insertion, string encryption, API hiding, and anti-debugging intentionally degrade program readability and conceal execution intent, which increases the time and expertise required to analyze a sample. Current practices rely heavily on manual debugging and heterogeneous toolchains that are often heuristic-driven and inconsistent across different binaries, resulting in fragmented outputs and repeated trial-and-error. Consequently, high-volume triage becomes difficult to scale, investigation timelines are prolonged, analyst workload increases, and the overall repeatability and reliability of analysis outcomes are reduced.
+Problem Solution
+
+PEEK-A-BOO solves the problem by providing an automated, repeatable de-obfuscation and analysis workflow for Windows PE binaries that reduces dependence on manual debugging and fragmented toolchains. The framework uses compiler-grade program analysis and LLVM-inspired transformation techniques to normalize common obfuscation artifacts such as packing effects, junk code patterns, string encryption indicators, API hiding behaviors, and anti-debugging tricks, producing clearer and more structured representations of program logic. It also supports job-based execution with progress tracking so multiple samples can be processed reliably, while generating consistent output artifacts that analysts can use for downstream reverse engineering and reporting. Overall, the solution accelerates triage, improves repeatability, and lowers analyst workload in real-world malware and protected-software investigations. 
+Objectives of the Proposed System 
+
+• BO-1: Automate de-obfuscation of Windows PE binaries using LLVM-inspired program analysis and transformation techniques.  
+
+• BO-2: Identify and handle common obfuscation artifacts (e.g., junk code patterns, string encryption indicators, API hiding behaviors, and anti-debugging tricks) to improve readability of recovered logic.
+  
+• BO-3: Generate consistent, standardized output artifacts that support downstream reverse engineering and reporting.
+
+• BO-4: Build an end-to-end prototype tool that supports sample submission, job-based processing, progress tracking, and output retrieval
+
+• BO-5: Provide an analyst-friendly interface with clear job details and exportable results for investigation workflows.
+
+• BO-6: Improve triage efficiency by reducing repetitive manual steps and minimizing tool-switching during analysis.  
+
+• BO-7: Demonstrate a modular and extensible architecture that supports future integration of additional analyses and transformations.
+Scope
+The scope of this project is centered around the automated de-obfuscation and analysis of obfuscated Windows Portable Executable (PE) binaries to support reverse engineering and malware investigation workflows. The system is designed to work primarily with real-world PE samples commonly encountered in enterprise endpoints and security operations, including suspicious executables and protected applications that employ anti-analysis techniques.
+
+The project focuses on static, program-analysis-driven processing of PE binaries without executing them. It applies LLVM-inspired analysis and transformation principles to normalize common obfuscation artifacts and recover clearer, more structured representations of program logic. The framework is implemented as an end-to-end prototype tool that accepts PE files as input, creates analysis jobs, processes samples through a repeatable pipeline, and produces consistent output artifacts for downstream inspection and reporting.
+
+Key aspects within the scope include:
+
+Accepting PE binaries as input for analysis  
+
+Validating supported file types and handling basic submission constraints  
+
+Performing automated, repeatable de-obfuscation steps guided by compiler-grade analysis concepts
+  
+Handling common obfuscation artifacts such as junk code patterns, string encryption indicators, API hiding behaviors, and anti-debugging tricks  
+
+Managing analysis through a job-based workflow with queued, processing, completed, and failed states  
+
+Generating standardized output artifacts that can be used for further reverse engineering and documentation  
+
+Providing progress visibility and job details to support reliable multi-sample processing  
+
+
+Demonstrating a modular design to enable future integration of additional analyses and transformations  
+
+The output includes:
+
+Job status and metadata for each submitted sample  
+
+Generated analysis artifacts produced by the de-obfuscation pipeline  
+
+Exportable results that support investigation and reporting workflows  
+
+The scope does not include dynamic execution, sandbox-based behavioral analysis, full malware detonation, or memory forensics. It also does not guarantee complete recovery for every obfuscation scheme but instead targets practical automation and consistency for common real-world cases. Through this project, we aim to improve triage efficiency, reduce manual analyst workload, and demonstrate the feasibility of applying structured program-analysis-driven de-obfuscation to PE binary investigation at scale.
+
+
+
+
+
+
+Limitations/Constraints
+LI-1: The system will support Windows PE (`.exe`) binaries only in the initial phase; other formats (e.g., DLLs, drivers) are out of scope for version 1.0.  
+
+LI-2: Analysis will be primarily static; the system will not execute samples or perform sandbox-based behavioral (dynamic) analysis in the first version.
+  
+LI-3: De-obfuscation effectiveness will vary across samples, and the system cannot guarantee full recovery of original logic for all protectors/packers.
+  
+LI-4: The initial pipeline targets common obfuscation artifacts (e.g., packing effects, junk code, string-related obfuscation, API hiding indicators, anti-debugging tricks); advanced obfuscations may not be handled reliably in version 1.0.
+
+LI-5: Processing time and throughput will be constrained by available compute resources, especially for large binaries or batch submissions.
+
+LI-6: Output artifacts are intended to aid investigation and reporting, but results may still require expert validation and manual reverse engineering.
+
+LI-7: The prototype will operate under defined input constraints (file size/type checks); unsupported or corrupted binaries may result in failed jobs.
+Modules
+
+
+Module 1: Binary Intake, Validation, and Pre-Analysis
+
+FE-1: Allow the user to upload a Portable Executable file through the system interface.
+
+FE-2: Validate whether the uploaded file is a supported PE32 or PE32+ binary.
+
+FE-3: Extract initial file information such as file hash, file size, architecture, entry point, section count, and compilation-related metadata.
+
+
+FE-4: Generate a pre-analysis summary that decides whether the file is ready for PE parsing and optimization.
+
+Module 2: PE Parsing 
+
+FE-1: Extract executable sections from PE binaries 
+
+FE-2: Extract imports, exports, and metadata 
+
+FE-3: Prepare data for CFG construction
+
+Module 3: CFG Construction
+
+FE-1: Identify basic blocks in PE binaries 
+
+FE-2: Build Control Flow Graphs (CFGs)
+
+FE-3: Visualize CFG for debugging and verification
+
+Module 4: LLVM IR Lifting
+
+FE-1: Lift instructions from x86/x64 to LLVM IR (Remill)
+
+FE-2: Handle different PE instruction patterns 
+
+FE-3: Recovering Function calling convention information(where-possible)
+
+FE-4: Generate intermediate LLVM representation for analysis.
+Module 5: Backend Development
+FE-1: Develop backend APIs for uploading PE files and managing analysis requests.
+FE-2: Connect the backend with the binary analysis engine.
+FE-3: Store and manage analysis results, file metadata, CFG data, and LLVM IR output.
+FE-4: Implement backend validation, error handling, and secure file processing.
+FE-5: Provide API endpoints for frontend access to analysis status, reports, CFG output, and LLVM IR results.
+
+Module 6: Frontend Development
+FE-1: Develop a user interface for uploading PE files.
+FE-2: Display pre-analysis results such as file hash, size, architecture, entry point, and validation status.
+FE-3: Provide visual screens for CFG viewing and analysis result inspection.
+FE-4: Display LLVM IR output and optimized IR results in a readable format.
+FE-5: Provide a clean dashboard for viewing uploaded files, analysis history, status, and generated reports.
+
+Module 7: CI/CD and Deployment
+
+FE-1: Set up automated CI/CD pipelines (GitHub Actions / GitLab CI)
+
+FE-2: Automated testing of analysis engine and web app
+
+FE-3: Deployment to cloud (AWS / Azure / Heroku / Docker)
+
+Module 8: LLVM IR Optimizations
+FE-1: Apply canonical optimizations (LoopRotate, LICM, InstCombine)
+
+FE-2: Constant folding and propagation
+
+FE-3: Remove dead or redundant code
+
+FE-4: Generate optimized IR output for comparison
+
+Module 9: Documentation and Reporting
+
+FE-1: Project report including methodology, screenshots, and results
+
+FE-2: Technical documentation for web app and CI/CD setup
+
+FE-3: User manual for uploading binaries and viewing analysis
+
+Related System Analysis/Literature Review
+
+Literature Review
+The field of malware analysis and reverse engineering has evolved significantly due to the increasing complexity of obfuscated binaries. Modern Portable Executable (PE) files often employ advanced transformation techniques that distort program structure, making static analysis more challenging and time-consuming.
+Research in compiler infrastructures, particularly the work by Lattner & Adve (2004), introduced LLVM as a robust intermediate representation that enables program analysis and transformation across multiple architectures. LLVM IR provides a platform-independent, structured representation of low-level code, making it suitable for analyzing and optimizing binaries after lifting from machine code.
+Recent approaches focus on lifting binary instructions into intermediate representations using tools such as Remill, enabling the application of compiler optimizations like dead code elimination, constant propagation, and instruction simplification. These techniques help reduce redundant instructions and improve code readability, contributing to more effective static analysis.
+However, existing research and tools largely focus on partial solutions, such as disassembly, decompilation, or isolated optimization techniques. Many lack a fully automated pipeline that integrates parsing, control-flow reconstruction, intermediate representation lifting, optimization, and validation in a single system. Additionally, most tools require significant manual intervention and do not provide a unified interface for analysis and visualization.
+The proposed system addresses these gaps by introducing an automated framework that:
+Converts PE binaries into LLVM IR for structured analysis 
+Applies compiler-based optimizations to simplify code 
+Reconstructs program structure for improved readability 
+Validates the transformed output to ensure correctness 
+Provides a web-based interface for interaction and visualization
+Related System Analysis
+Application Name
+Weakness 
+Proposed Project Solution
+IDA Pro + Decompiler
+(Hex-Rays)
+
+Widely used reverse-engineering tool but struggles with heavy obfuscation, MBA transformations, and control-flow flattening.
+
+We would recompile the binary into a optimized version, so that it can be statically reversed much easier in IDA.
+Binary Ninja
+Great for lifting and analysis but needs manual work to handle complex obfuscated code.
+
+We would perform automatic optimizations on the generated IR to get an optimized binary.
+Symbolic Execution Engines
+(Angr, Triton)
+
+Powerful but slow, complex, and not feasible for large-scale malware samples.
+
+Instead of symbolic execution first, generate a optimized version of the binary first and then perform symbolic execution.
+
+
+Tools and Technologies
+
+
+
+Tools
+And
+Technologies
+
+Tool/Technology
+Purpose
+Rationale
+
+LIEF
+
+PE Parsing
+Binary Parsing Framework for PE, ELF &MACO
+
+remill
+Binary lifting library
+Instruction Level Lifting Library
+For binary
+
+capstone
+
+Disassembly
+Binary Disassembly Framework
+
+Git
+Version Control
+Version control system, for project management
+
+Docker
+Containerization
+Containerization technology, for rapid deployment of the system and tool
+
+Postman
+Web testing
+API testing tool, to check proper backend functionality
+
+MongoDB
+NO SQL data base
+For the storage of binaries and their results.
+
+NextJS
+Full stack web Framework
+For the Development of the Front-end and Back-end of the Lifting framework
+
+LLVM
+Compiler Framework
+Its tooling would be used for the optimization and recompilation of lifted IR.
+
+NodeJS
+
+JS runtime
+TO run and test the js code
+
+Git actions
+
+CI/CD pipelining
+
+To automate the version controlling and project development lifecycle
+
+
+C/C++
+
+Programming Language
+System level programming languages, used for the Lifting framework
+Project Contribution
+The proposed system introduces several important technical and conceptual contributions in the domain of static binary analysis and reverse engineering:
+Core Contributions
+Automated Binary Analysis PipelineThe system provides a complete automated workflow starting from PE parsing to final output generation, reducing the need for manual reverse engineering. 
+Intermediate Representation-Based AnalysisMachine code is lifted into LLVM IR, enabling structured analysis and the use of well-established compiler optimization techniques. 
+Compiler Optimization IntegrationThe system applies standard optimization passes such as dead code elimination, constant propagation, and instruction simplification to reduce redundancy and improve readability. 
+Program Structure ReconstructionThe framework rebuilds the logical structure of binaries through control flow analysis, making the output easier to understand and analyse. 
+Semantic Validation MechanismThe system ensures correctness by validating that the transformed output preserves the original program behaviour through recompilation and comparison. 
+Web-Based Interface for UsabilityA user-friendly web application allows users to upload binaries, visualize intermediate representations, and view analysis results, improving accessibility. 
+
+Contribution Impact
+The proposed system enhances the current state of reverse engineering by introducing automation, structured analysis, and usability into binary processing. It reduces analyst effort, improves analysis accuracy, and enables handling of complex binaries more efficiently. By combining binary lifting, compiler optimizations, and validation in a single framework, the project delivers a practical and scalable solution for modern static analysis challenges.
+Relevance to Course Modules
+The proposed project is closely aligned with the coursework and academic knowledge gained throughout the Cybersecurity program, particularly in areas related to reverse engineering, system analysis, and secure software development.
+Cybersecurity:The project applies core cybersecurity concepts such as malware analysis, binary inspection, and secure handling of executable files. It focuses on understanding how malicious or protected binaries behave and how they can be analyzed safely. 
+Reverse Engineering:The system directly utilizes reverse engineering principles, including disassembly, control flow analysis, and understanding low-level program behavior. It enhances practical skills in analyzing compiled binaries and recovering program logic. 
+Operating Systems:Knowledge of system-level concepts such as process execution, memory layout, and executable formats (PE structure) is applied to correctly parse and analyze binaries. 
+Compiler Design:Concepts such as intermediate representations, code optimization, and program transformation are used through LLVM IR to simplify and analyze low-level code. 
+Data Structures & Algorithms:Graph-based structures like Control Flow Graphs (CFGs) and efficient analysis techniques are used to represent and process program execution paths. 
+Web Technologies:A web-based interface is developed to allow users to upload binaries, visualize analysis results, and interact with the system, improving accessibility and usability. 
+Software Engineering:The project follows structured development practices including requirement analysis, modular design, implementation, testing, and documentation.
+
+Chapter 2: Requirement Analysis
+This chapter defines and analyzes the detailed requirements of the PEEK-A-BOO system for automated de-obfuscation and analysis of obfuscated Windows PE binaries. It presents user classes and characteristics, operating environment assumptions, and the functional and non-functional requirements needed to guide system design and implementation. The objective is to clearly specify user interactions, analysis workflow behavior, data storage requirements (including MongoDB-based file storage), and quality attributes such as security, performance, and usability before development and integration. Requirements are derived through workflow and use-case analysis, supported by interface mockups and event–response specification to ensure completeness and traceability.
+
+User Classes and Characteristics
+
+UC-1: Security Analyst / SOC Analyst
+
+Primary users who triage large volumes of suspicious PE files during alerts and incident investigations.
+
+Needs fast turnaround, consistent outputs, and clear severity/priority indicators for decision-making.
+
+Comfortable with security tooling, reports, and indicators of compromise, but may not deep-dive into assembly for every case.
+
+UC-2: Malware Analyst / Reverse Engineer
+
+Expert users who perform deep inspection of protected or malicious PE binaries.
+
+Requires detailed artifacts (normalized structure, strings, imports/exports, CFG/IR views) and high control over analysis settings.
+
+Skilled in debugging, disassembly, and binary internals; prioritizes correctness, repeatability, and transparency of results.
+
+UC-3: Incident Responder / DFIR Practitioner
+
+Uses the tool during active cases to quickly understand suspicious executables and support containment and remediation.
+
+Values traceable job history, exportable artifacts, and clear summaries for case documentation.
+
+Typically time-constrained; prefers guided workflows and reliable outputs over low-level customization.
+
+UC-4: Threat Researcher
+
+Conducts comparative analysis across malware families/campaigns and tracks evolving obfuscation trends.
+
+Needs batch processing, standardized outputs, and the ability to compare artifacts across multiple samples.
+
+Interested in extensibility and integration with external datasets and reporting pipelines.
+
+UC-6: System Administrator / DevOps (Deployment & Operations)
+
+Responsible for deploying, configuring, and maintaining the system in a lab or enterprise environment.
+
+Needs stable deployment (e.g., Docker), access control, logging, and basic monitoring of jobs and storage.
+
+Focused on reliability, security of stored samples, and operational constraints (compute/storage limits).
+
+Operating Environment
+
+OE-1: The system shall operate as a web-based application accessible through modern browsers (Google Chrome, Mozilla Firefox, Microsoft Edge, and Apple Safari) on Windows 10/11, Ubuntu 20.04+ (or equivalent Linux distributions), and macOS 12+. 
+
+OE-2: The system shall operate on an x86-64 server/workstation platform and shall support deployment on Windows 10/11 or Linux (Ubuntu 20.04 or later), either on-premises (e.g., SOC/DFIR lab) or on a cloud virtual machine. 
+
+OE-3: The system shall use MongoDB as the primary database management system for persistent storage of user accounts, authentication-related records, job metadata, scan history, and report information. 
+
+OE-4: Users shall access the system from geographically distributed locations over an internal network or the public Internet, and all external access shall be secured using HTTPS. 
+
+OE-5: The hosting organization shall enforce authentication, authorization, and sample-handling policies appropriate for potentially malicious executables stored and processed within the deployment environment.
+Design and Implementation Constraints
+
+CON-1: The system shall use MongoDB as the primary database for storing users, job metadata, and binary artifacts (e.g., via GridFS).
+
+CON-2: The web application shall be implemented using Next.js (React) for the user interface and server-side routing.
+
+CON-3: The backend services shall be implemented using Node.js for API handling and job orchestration.
+
+CON-4: The system shall support containerized deployment using Docker and Docker Compose.
+
+CON-5: The analysis workflow shall operate on Windows PE binaries (.exe) as the supported input format in the initial release
+
+CON-6: The system shall use HTTPS for all remote access in production deployments.
+
+CON-7: The de-obfuscation pipeline shall be based on LLVM-inspired program analysis and transformation techniques and shall integrate only approved third-party tooling/libraries.
+Use case Diagram.
+
+
+Figure 1 Use Case Diagram
+Requirement Identifying Technique
+For PEEK-A-BOO, two complementary techniques are used to identify and document system requirements:
+Mockup-Based Requirement Analysis – to model user-facing functionalities through visual UI interactions (e.g., Create Account, Login, Dashboard Overview, New Analysis/Upload, Job Queue, Job Details, Settings, and Help).
+Event–Response Table Analysis – to represent automated backend processes such as binary upload validation, job creation and status transitions (queued/processing/completed/failed), artifact generation and download handling, authentication/session validation, and default admin bootstrap, where no direct UI interaction is involved.
+The Mockup-Based Requirement Analysis technique captures how users interact with the PEEK-A-BOO system through UI mockups. Each mockup screen is uniquely labeled (M1–M11), and every interactive element (e.g., input fields, buttons, links, navigation items) is mapped to one or more Functional Requirements (FR). This approach helps visualize user journeys such as registration, authentication, binary submission, job monitoring, and account management, and it supports validation of requirements prior to coding by keeping the UI and requirement specification aligned.
+Mockup ID
+Screen Name
+Purpose / Description
+M1
+Register Page
+Enables new users to register with full name, email, and password and create an authenticated account.
+M2
+Login Page
+Allows existing users to sign in securely and start an authenticated session.
+M3
+Dashboard Layout / Navigation
+Provides the protected dashboard shell with persistent navigation and logout access after authentication.
+M4
+Dashboard Overview
+Displays a high-level overview and entry point for core workflows after login.
+M5
+New Analysis / Upload Console
+Allows users to upload PE binaries (.exe), validates file type/size, and creates a new analysis job.
+M6
+My Jobs / Job Queue
+Lists submitted jobs with statuses (queued/processing/completed/failed) and links to job details for tracking.
+M7
+Job Details & Progress Viewer
+Shows per-job metadata, current status/progress (polling), execution logs, and output download availability.
+M8
+Settings Page
+Provides access to account settings and management options.
+M9
+Profile Settings Page
+Allows users to update profile details (full name and email) where supported.
+M10
+Password Settings Page
+Allows users to change their account password where supported.
+M11
+Help Page
+Provides guidance for uploading binaries, tracking jobs, and downloading outputs.
+
+Mockup 1 – Register Account 
+
+
+Figure 2 Mockup Register Account
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+Full Name Field
+FR-M1.1: The system shall allow users to enter their full name during registration.
+Required input.
+Email Field
+FR-M1.2: The system shall allow users to enter an email address during registration.
+Must be a valid email format; must be unique.
+Password Field
+FR-M1.3: The system shall allow users to set a password during registration.
+Minimum 8 characters.
+Confirm Password Field
+FR-M1.4: The system shall require users to re-enter the password for confirmation.
+Must match the password field.
+Create Account Button
+FR-M1.5: The system shall create a new user account when registration inputs are valid.
+If email already exists, registration is rejected.
+Error Message Area
+FR-M1.6: The system shall display registration errors returned by the backend.
+Errors are shown when validation fails or network issues occur.
+Login Link
+FR-M1.7: The system shall provide a link to redirect existing users to the login page.
+Accessible to unauthenticated users.
+
+
+Mockup 2 – Login Page
+
+
+Figure 3 Mockup login
+
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+Email Field
+FR-M2.1: The system shall allow users to enter their email address to authenticate.
+Required input.
+Password Field
+FR-M2.2: The system shall allow users to enter their password to authenticate.
+Required input.
+Authenticate Button
+FR-M2.3: The system shall authenticate a user using provided credentials.
+Invalid credentials return an authentication error.
+Error Message Area
+FR-M2.4: The system shall display login errors returned by the backend.
+Errors are shown for invalid credentials or network failure.
+Register Link
+FR-M2.5: The system shall provide a link to redirect new users to the registration page.
+Accessible to unauthenticated users.
+
+
+Mockup 3 – Dashboard Page Layout / Navigation
+
+
+
+Figure 4 Mockup Dashboard
+
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+Protected Dashboard Shell
+FR-M3.1: The system shall restrict dashboard pages to authenticated users only.
+Unauthenticated users are redirected to login.
+Navigation Links
+FR-M3.2: The system shall provide navigation links to core modules (Dashboard, New Analysis, My Jobs, Artifacts, Reports, Settings, Help).
+Links must be visible after login.
+Active Page Highlight
+FR-M3.3: The system shall visually indicate the currently active navigation item.
+Active state is based on current route.
+Signed-in User Display
+FR-M3.4: The system shall display the signed-in user’s name in the dashboard navigation.
+Uses session/JWT user identity.
+Logout Button
+FR-M3.5: The system shall terminate the user session when Logout is selected.
+Auth cookie is cleared and user is redirected to login.
+Admin Links (if admin)
+FR-M3.6: The system shall show Admin Panel and System Health links to admin users.
+Visible only when user role is admin.
+
+Mockup 4 – Dashboard Overview
+
+
+Figure 5 Mockup Overview
+
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+Job Summary Cards
+FR-M4.1: The system shall display job summary counts (Total Jobs, Completed, In Queue).
+Values derived from the user’s job list.
+Quick Navigation Tiles
+FR-M4.2: The system shall provide quick links to common workflows (New Analysis, My Jobs, Help).
+Links must route to correct dashboard pages.
+Recent Jobs List
+FR-M4.3: The system shall display a list of recent jobs with links to job details.
+Show up to the latest 3 jobs.
+Auto Refresh
+FR-M4.4: The system shall refresh dashboard job data periodically.
+Polls backend at a fixed interval.
+Error State
+FR-M4.5: The system shall display an error message when job data cannot be loaded.
+Unauthorized access results in an error/redirect behavior.
+
+
+Mockup 5 – New Analysis / upload console
+
+
+Figure 6 Mockup New Analysis/ Upload console
+
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+File Upload Control
+FR-M5.1: The system shall allow users to select and upload a PE binary for analysis.
+Accepts .exe files only.
+Selected File Display
+FR-M5.2: The system shall display the selected filename prior to submission.
+If none selected, show “No file selected”.
+Analyze Binary Button
+FR-M5.3: The system shall create a new analysis job for the uploaded binary.
+File size must not exceed 20MB.
+Submission Error Handling
+FR-M5.4: The system shall display upload/creation errors returned by the backend.
+Shows validation/backend/network errors.
+Post-Submission Redirect
+FR-M5.5: The system shall redirect the user to the created job’s details page after successful submission.
+Uses returned job ID.
+
+
+
+Mockup 6 – My Jobs / Jobs Queue
+
+
+
+
+
+Figure 7 Mockup My Jobs & Queue
+
+
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+Jobs Table
+FR-M6.1: The system shall display a list of the user’s submitted analysis jobs.
+Only jobs belonging to the authenticated user.
+Job Details Link
+FR-M6.2: The system shall allow users to open a job details page by selecting a job ID.
+Navigates to /dashboard/jobs/{id}.
+Status Display
+FR-M6.3: The system shall display the current job status for each job.
+Status values include queued/processing/completed/failed.
+Auto Refresh
+FR-M6.4: The system shall refresh the jobs list periodically.
+Polls backend at a fixed interval.
+Empty State
+FR-M6.5: The system shall display a message when no jobs exist for the user.
+Prompts user to submit a job from New Analysis.
+
+
+Job Details / Progress Viewer
+
+
+Figure 8 Mockup Project progress
+
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+Load Job Details
+FR-M7.1: The system shall retrieve and display details for a selected job ID.
+User must be authorized to view the job.
+Summary Panel
+FR-M7.2: The system shall display job metadata (status, input file, timestamps, error if any).
+Timestamps are derived from job record.
+Download Action
+FR-M7.3: The system shall provide an output download action for completed jobs.
+Enabled only when status is completed and output exists.
+Disabled Download State
+FR-M7.4: The system shall disable download interaction when output is not available.
+Shown for queued/processing/failed jobs.
+Execution Logs Panel
+FR-M7.5: The system shall display basic execution/log status information for the job.
+Shows current state and timestamps.
+Auto Refresh
+FR-M7.6: The system shall refresh job details periodically until completion/failure.
+Polls backend at a fixed interval.
+Back Link
+FR-M7.7: The system shall provide navigation back to the job list.
+Returns to /dashboard/jobs.
+
+
+
+Mockup 8 – Settings Page 
+
+
+Figure 9 Mockup Settings Page
+
+
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+Profile Settings Link
+FR-M8.1: The system shall provide access to profile update functionality.
+Navigates to profile settings page.
+Password Settings Link
+FR-M8.2: The system shall provide access to password change functionality.
+Navigates to password settings page.
+Settings Categories
+FR-M8.3: The system shall display settings grouped by category (Profile, Security).
+Display-only grouping for usability.
+
+
+
+
+Mockup 9 – Profile Setting page 
+
+
+Figure 10 Mockup Profile Update
+
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+Load Current Profile
+FR-M9.1: The system shall load and display the current user profile details.
+Requires a valid authenticated session.
+Full Name Field
+FR-M9.2: The system shall allow users to update their full name.
+Required input.
+Email Field
+FR-M9.3: The system shall allow users to update their email address.
+Must contain “@” and be at least 5 characters; must be unique.
+Save Changes Button
+FR-M9.4: The system shall update the user profile upon valid submission.
+Backend validation must pass.
+Status Message
+FR-M9.5: The system shall display success/error messages for profile updates.
+Shows backend/network errors as needed.
+Back to Settings Link
+FR-M9.6: The system shall provide navigation back to the Settings page.
+Returns to /dashboard/settings.
+
+Mockup 10 – Password Setting page
+
+
+Figure 11 Mockup Password Change
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+Current Password Field
+FR-M10.1: The system shall require the current password to authorize a password change.
+Must match stored password.
+New Password Field
+FR-M10.2: The system shall allow users to enter a new password.
+Minimum 8 characters.
+Confirm New Password Field
+FR-M10.3: The system shall require confirmation of the new password.
+Must match the new password.
+Update Password Button
+FR-M10.4: The system shall update the user password upon valid submission.
+Only updates when current password is correct and inputs are valid.
+Status Message
+FR-M10.5: The system shall display success/error messages for password updates.
+Shows backend/network errors as needed.
+Back to Settings Link
+FR-M10.6: The system shall provide navigation back to the Settings page.
+Returns to /dashboard/settings.
+
+
+
+Mockup 11 – Help Page
+
+
+Figure 12 Mockup Help & Docs
+
+Feature (derived from UI)
+Functional Requirement (FR-ID: Statement)
+Business Rule
+Supported Input Section
+FR-M11.1: The system shall display supported input type information to users.
+Declares .exe PE binaries (x86/x64).
+Recommended Flow Section
+FR-M11.2: The system shall display a recommended workflow for using the system.
+Steps reflect current job-based workflow.
+Notes Section
+FR-M11.3: The system shall display usage notes and limitations for the prototype.
+Static informational content.
+
+
+Event-Response Table
+ER-ID
+Event
+System Response
+Description / Business Rule
+ER-1
+User clicks “Start Analysis”
+The system shall validate the uploaded PE file and create an analysis job.
+File must be a valid PE (.exe) and within size limits; job is created only for authenticated users.
+ER-2
+Upload validation failed
+The system shall reject the request and shall not create a job.
+Unsupported format, corrupt file, or size exceeded returns an error; no binary is stored.
+ER-3
+Sample stored (MongoDB/GridFS)
+The system shall store the uploaded binary and link it to the corresponding job record.
+Binary is stored in GridFS; job metadata stores file ID, filename, uploader ID, and timestamps.
+ER-4
+Job queued
+The system shall mark the job as queued and make it available for processing.
+Status transitions must follow queued ? processing ? completed/failed; scheduling may be FIFO or priority-based.
+ER-5
+Worker pickup triggered
+The system shall assign the next queued job to a worker and lock it for execution.
+Only one worker may process a job at a time; job is marked processing immediately.
+ER-6
+PE parsing complete
+The system shall extract required PE metadata for further analysis.
+Includes headers, sections, imports/exports; malformed structures are flagged as failures.
+ER-7
+CFG construction complete
+The system shall generate a Control Flow Graph (CFG) from identified basic blocks.
+CFG consistency must be ensured; missing edges or invalid targets are logged.
+ER-8
+LLVM IR lifting triggered
+The system shall lift relevant instructions into an intermediate representation.
+Lifting uses configured tools; unsupported instructions are logged and handled per policy.
+ER-9
+IR optimization complete
+The system shall apply optimization techniques to simplify recovered logic.
+Includes DCE, SCCP, InstCombine, and constant propagation; correctness must be preserved.
+ER-10
+Artifact generation complete
+The system shall generate and store output artifacts for user access.
+Artifacts (metadata, CFG, IR, logs) are stored in GridFS and linked to the job record.
+ER-11
+Job failed
+The system shall terminate processing, record error details, and mark the job as failed.
+Failure must include a reason/message; partial logs/artifacts may be retained.
+ER-12
+Analysis complete
+The system shall finalize the job and update its status to completed.
+Completed jobs must include downloadable artifacts and a completion timestamp.
+ER-13
+User requests download
+The system shall authorize the request and stream artifacts to the user.
+Only job owner or admin may download; all downloads are logged.
+ER-14
+Unauthorized access attempt
+The system shall deny access to protected resources.
+Invalid/expired sessions return 401; unauthorized access returns 403 or 404.
+ER-15
+Data integrity check triggered
+The system shall verify consistency between stored files and job records.
+GridFS file IDs and metadata must match; mismatches are flagged for admin review.
+ER-16
+Cleanup/retention triggered
+The system shall delete expired jobs and associated files.
+Retention policies define deletion criteria; all deletions are audit-logged.
+
+Non-Functional Requirements
+
+The non-functional requirements describe the operational and quality attributes of  PEEK-A-BOO.These requirements define the reliability, usability, performance, security, scalability, and maintainability standards that govern the system’s behavior beyond its functional capabilities. They ensure that the system operates efficiently, securely, and consistently while handling obfuscated Portable Executable (PE) binaries and supporting multiple users and analysis workflows.
+Reliability 
+
+Requirement ID
+Statement
+NFR-1
+The system shall maintain at least 98% uptime for web-based operations under normal load.
+NFR-2
+Analysis job processing failures shall not exceed 5% of total submitted jobs under supported input constraints.
+NFR-3
+The system shall enforce valid job state transitions (queued/processing/completed/failed) and prevent invalid states.
+NFR-4
+The system shall preserve job metadata and stored artifacts consistently in case of interruptions or partial failures.
+
+Usability
+
+Requirement ID
+Statement
+NFR-5
+Users shall be able to submit a new analysis job within three user actions from the dashboard navigation.
+NFR-6
+The user interface shall provide clear status indicators for job states (queued, processing, completed, failed).
+NFR-7
+The interface shall provide consistent error messages and basic recovery guidance for invalid uploads and failed jobs.
+NFR-8
+The system shall provide consistent navigation paths across all dashboard pages for authenticated users.
+
+Performance
+
+Requirement ID
+Statement
+NFR-9
+For PE files = 25 MB, the system shall accept uploads and create a job record within 2 seconds under normal conditions.
+NFR-10
+The system shall support at least five concurrent active users without performance degradation beyond a 10% increase in average latency.
+NFR-11
+Standard REST API requests (auth, jobs list, job details) shall maintain an average response time of = 500 ms under normal load.
+NFR-12
+The system shall support continuous job status polling without causing UI blocking or crashes.
+
+Security 
+
+Requirement ID
+Statement
+NFR-13
+Only authenticated users shall be able to upload binaries, view jobs, and download artifacts.
+NFR-14
+The system shall enforce authorization so users can access only their own jobs/artifacts unless granted administrative privileges.
+NFR-15
+The system shall store session tokens in HTTP-only cookies.
+NFR-16
+The system shall validate and sanitize all user-supplied inputs to mitigate common web vulnerabilities.
+NFR-17
+The system shall enforce file type and size limits to reduce misuse and denial-of-service risk.
+NFR-18
+The system shall secure MongoDB access using least-privilege credentials and restricted network access.
+
+Maintainability
+
+Requirement ID
+Statement
+NFR-19
+The system’s codebase shall follow modular design principles to simplify updates and debugging.
+NFR-20
+System configuration (e.g., secrets, database connection) shall be externalized using environment variables.
+NFR-21
+The system shall maintain version-controlled documentation for setup and usage.
+NFR-22
+The system shall provide meaningful error messages and logs to support troubleshooting.
+
+Scalability
+
+Requirement ID
+Statement
+NFR-23
+The system shall support scaling job processing capacity by adding additional worker instances.
+NFR-24
+The MongoDB storage layer shall support growth of stored samples and artifacts through indexing and storage expansion.
+NFR-25
+The system shall remain responsive during peak submissions and support multiple queued jobs.
+NFR-26
+The system shall support configurable limits for upload size, retention policy, and job concurrency.
+
+ Availability
+
+Requirement ID
+Statement
+NFR-27
+The system shall provide continuous access to the dashboard for authenticated users except during planned maintenance.
+NFR-28
+Planned maintenance windows shall be configurable and communicated to users through an in-app notice (if enabled).
+NFR-29
+The system shall degrade gracefully when the analysis worker is unavailable by keeping jobs in queued state.
+
+
+Data Management and Storage
+
+Requirement ID
+Statement
+NFR-33
+The system shall store binaries and generated artifacts in MongoDB using a file storage mechanism (e.g., GridFS).
+NFR-34
+The system shall maintain metadata linkage between jobs and stored files (input and output artifacts).
+NFR-35
+The system shall support configurable data retention policies for jobs and stored artifacts.
+NFR-36
+The system shall support backup and restoration of MongoDB data according to organizational policy.
+
+External Interface Requirements
+This section defines the external interfaces through which the PEEK-A-BOO secure binary analysis/de-obfuscation web portal communicates with users, external software components, storage, and networks. The purpose is to ensure interoperability, consistency, and clarity of all user and system interactions across the web UI, API layer, and job-processing pipeline. 
+User Interfaces Requirements
+The PEEK-A-BOO user interface (UI) shall be designed for clarity and efficiency for both technical and non-technical users. The UI shall be responsive and accessible (WCAG 2.1 AA target) and implemented as a modern web application using Next.js (App Router), React, and Tailwind CSS
+
+UI-1: The system shall provide a clean, minimal, responsive web interface implemented using Next.js pages/layouts, React components, HTML5, and Tailwind CSS.
+
+UI-2: The system shall provide a dark theme enabled by default (e.g., dark background with high-contrast text), suitable for extended analysis sessions.
+
+UI-3: The system shall provide standard workflow UI components, including:
+
+File Upload interface for submitting binaries for analysis (e.g., “New Analysis” upload).
+
+Scan/Job Status + Progress Indicator showing queued/processing/completed/failed states (and percentage where available).
+
+Job Log Console on job/report detail screens that displays execution/log events (live via polling/streaming where supported).
+
+Report Viewer + Export Panel to view job/report summaries and download artifacts (e.g., JSON report export, output artifact download).
+
+UI-4: The system shall use semantic status colors consistently across all screens:
+
+Informational: neutral/blue-gray styling
+
+Success: green (e.g., completed)
+
+Warning/In-progress: yellow/amber (e.g., queued/processing)
+
+Error/Critical: red (e.g., failed/errors) and red-accent for critical alerts
+
+UI-5: The system shall use a sans-serif typography (project font stack) with minimum 14 px body text and clearly defined headings (H1–H4) for hierarchy.
+
+UI-6: The system shall remain fully usable from 1366 × 768 up to 1920 × 1080 and above, supporting laptop and desktop layouts (tables/cards/nav must not break).
+
+UI-7: All interactive elements shall support accessibility, including keyboard navigation (Tab/Shift+Tab), visible focus states, and appropriate ARIA labels/roles where needed.
+
+UI-8: The system shall maintain consistent navigation and orientation across all dashboard screens, including a persistent navigation area (sidebar), a status/header area, and a breadcrumb or equivalent page context pattern.
+  
+Software interfaces
+
+PEEK-A-BOO web portal interacts with the following internal and external software components to support authentication, job submission, job tracking, artifact/report export, and local persistence.
+
+ID
+Software Interface
+Description
+SI-1
+Web Application Framework (Next.js / React)
+Provides the frontend UI and server-side rendering using Next.js App Router with React components, including authenticated dashboard routes and job workflow pages.
+SI-2
+Web/API Layer (Next.js Route Handlers)
+Exposes REST-like HTTP endpoints for auth and jobs under /app/api/* (e.g., register/login/logout/me, job create/list/detail, download, report). Responses are JSON or file downloads.
+SI-3
+Authentication Service (JWT + HTTP-only cookies)
+Implements token-based authentication using signed JWTs (HS256) stored in an HTTP-only cookie (auth_token) for session management and route protection.
+SI-4
+Local Persistence Layer (JSON file storage)
+Stores user accounts and job records in local JSON files (e.g., my-app/data/users.json, my-app/data/jobs.json) for prototype persistence.
+SI-5
+File Upload & Artifact Storage (Filesystem)
+Stores uploaded binaries and generated outputs on the server filesystem (e.g., my-app/uploads/ for inputs and my-app/outputs/ for generated artifacts).
+SI-6
+Reporting/Export Interface (JSON report download)
+Provides report export as downloadable JSON via /api/jobs/:id/report, generating a structured report object containing job metadata and summary fields.
+SI-7
+Job Processing/Worker Module (Prototype state simulation)
+Simulates job state transitions (queued ? processing ? completed/failed) and output artifact generation using server-side logic in the job store module.
+
+All communication between the browser UI and server endpoints shall occur over HTTPS in production (HTTP in local development). Server-side components communicate via local process calls and filesystem I/O (local IPC), and access to authenticated endpoints is enforced via token verification and per-user authorization checks.
+Hardware interfaces
+
+PEEK-A-BOO system primarily operates as a web-based analysis portal deployed on standard workstation or server hardware. The platform includes a browser-based dashboard, a backend API layer (running on Node.js via Next.js runtime), and a file-based job pipeline that stores uploads and outputs on local storage. This section describes the hardware interfaces that connect the software components (UI, authentication, job management, upload/download handling, and administrative monitoring) with the physical computing resources used to run the system.
+
+HI-1 Supported Device Types
+
+Hardware Component
+Purpose / Interaction
+Requirements / Configuration
+CPU (General Purpose Processor)
+Executes the web server runtime, API routes, authentication logic, job state updates, JSON parsing, and file I/O operations.
+64-bit x86_64 processor recommended; minimum 4 cores, recommended 8 cores for multiple concurrent users/jobs.
+RAM (Main Memory)
+Stores server process state, request handling buffers, uploaded file buffers (streaming/temporary), and job metadata in memory during processing.
+Minimum 8 GB; recommended 16 GB for stable performance under concurrent uploads and multiple active sessions.
+Storage Device (SSD/HDD)
+Persists user/job records and stores uploaded inputs and generated outputs (e.g., uploads/, outputs/, and data JSON files).
+SSD recommended; minimum 20 GB free for prototype usage; higher capacity required depending on binary sizes and retention policy.
+Network Interface (Ethernet/Wi-Fi)
+Enables client access to the web UI and communication between browser and server APIs; supports secure transport in deployment environments.
+Stable LAN/WAN connectivity; HTTPS termination required in production.
+Client Device (User Workstation/Laptop)
+Runs the browser-based interface (login, dashboard, upload, job tracking, downloads).
+Modern browser (Chrome/Edge/Firefox); display support for 1366×768 and above.
+
+HI-2 Data and Control Interactions
+
+Web Application Execution Interface (CPU/RAM):
+
+The Next.js server runtime executes route handlers for authentication and job operations, handling concurrent HTTP requests on the CPU.
+
+Memory is used for request parsing, session validation, job list/detail generation, and temporary buffering of file uploads before persistence.
+
+Background-like job progression (queued ? processing ? completed/failed in the prototype) is managed through server-side logic invoked during job reads.
+
+File Upload and Artifact Interface (Storage I/O):
+
+Uploaded binaries are written to server storage under a controlled directory structure (per-user/per-job).
+
+Output artifacts are generated/stored on the same host storage and become downloadable only when the job reaches a completed state.
+
+All read/write operations are performed by backend code; the UI does not directly access the filesystem.
+
+Client Interaction Interface (Display/Network):
+
+Users interact through the browser UI to submit files, monitor job status, and download artifacts/reports.
+
+Job status and report data are retrieved via periodic polling from the dashboard pages, forming a controlled feedback loop between client and server.
+
+HI-3 Communication Protocols
+
+Interface
+Protocol / Library
+Description
+Client ? Backend
+HTTPS (TLS 1.2+)
+Secure browser-to-server communication for authentication, uploads, job status queries, and downloads.
+Backend ? Storage
+Local filesystem I/O (NVMe/SATA)
+Persistent read/write operations for binaries, outputs, logs, and reports.
+Telemetry ? Dashboard
+Secure WebSocket (WSS) / HTTPS polling
+Delivery of operational metrics to administrative views with confidentiality and integrity protections.
+
+
+HI-4 Safety and Reliability Considerations
+
+Alerts shall be generated if resource usage exceeds defined thresholds (e.g., sustained CPU and memory utilization above 85% for a configurable duration).
+
+Upload and processing operations shall enforce limits (e.g., maximum file size, request rate limits, and storage quotas) to reduce the risk of resource exhaustion and denial-of-service conditions.
+
+Network or service interruptions (e.g., timeout during upload, failed download, or backend unavailability) shall trigger controlled error handling, including bounded retry mechanisms and clear failure states.
+
+No direct hardware calls shall be made from the user interface; all hardware interactions (storage access and telemetry collection) shall be mediated through secure backend services.
+
+All client–server communication shall be protected using HTTPS in deployment environments; sensitive data (credentials, session tokens, uploaded binaries, and generated artifacts) shall not be transmitted in plaintext.
+
+Access to artifacts, reports, and job data shall be strictly authorized and isolated per user to prevent data leakage across accounts.
+
+Communications interfaces
+
+This section specifies the communication interfaces used by the PEEK-A-BOO system to provide secure browser access, client–server messaging, internal service coordination, artifact delivery, and operational monitoring. All interfaces are defined to preserve confidentiality and integrity of user sessions, uploaded binaries, and generated outputs, while ensuring reliable system operation under normal and degraded network conditions.
+
+
+
+CI-1 Web Application Access
+
+The system shall operate through a secure web browser interface using HTTPS (TLS 1.2+; TLS 1.3 preferred).
+
+All client–server communications shall be encrypted end-to-end to protect the confidentiality of user accounts, session tokens, uploaded binaries, and generated artifacts.
+
+The web interface shall support modern browsers including Google Chrome, Microsoft Edge, and Mozilla Firefox.
+
+User authentication, dashboard rendering, job status retrieval, and artifact/report downloads shall be performed through HTTP-based API endpoints over HTTPS.
+
+
+CI-2 Backend Communication Protocol
+
+The backend shall expose REST-like HTTP endpoints for authentication, job submission, job status queries, and download operations.
+
+Internal coordination between backend modules (e.g., job orchestration, storage, report generation, and optional worker services) shall use secure local inter-process communication (IPC) and/or service-to-service HTTP within a trusted network boundary.
+
+The backend communication layer shall support timeout and retry handling for operations that may experience latency (e.g., large uploads, artifact retrieval, or long-running analysis jobs), with bounded retry attempts and clear error reporting.
+
+
+CI-3 Artifact and Data Synchronization
+
+The system shall support synchronization of datasets, job artifacts, and report exports using secure storage interfaces.
+
+If remote storage is used (e.g., cloud object storage), all transfers shall occur through encrypted channels and authenticated requests (e.g., signed requests, service credentials, or OAuth-based access where applicable).
+
+Communication failures during upload/download or synchronization shall trigger automatic re-attempts using exponential back-off up to three attempts before logging the failure and returning an actionable error state.
+
+CI-4 Report Delivery and User Notifications
+
+After each analysis job completes, the system shall generate a report and make it downloadable through the web portal in JSON format and optionally in PDF format (if enabled).
+
+The system shall optionally send a notification to the authenticated user confirming job completion and report availability.
+
+If email notifications are enabled, outbound mail shall be sent via a verified SMTP relay service using TLS encryption and authenticated sender configuration (e.g., SPF/DKIM/DMARC alignment where applicable).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Chapter 3: Design and Architecture
+This chapter describes the detailed architecture and design philosophy of the PEEK-A-BOO system for automated de-obfuscation and analysis of obfuscated Windows PE binaries. It translates the system requirements defined in Chapter 1 and Chapter 2 into a structured architectural model that explains how the system is built, how its components interact, and how data flows securely between the user interface, backend services, and storage layers. The design emphasizes modularity, scalability, security, and maintainability so that the current prototype can evolve into a production-ready platform with database-backed persistence and an extensible analysis pipeline.
+
+
+
+System Architecture Overview
+PEEK-A-BOO is designed as a web-based platform that enables authenticated users to upload PE binaries, submit analysis jobs, track job status, and download generated output artifacts and reports. The system integrates:
+
+A Next.js (React) frontend for user registration, login, and dashboard-based workflows (upload, job tracking, downloads, and settings)
+
+A Node.js backend API layer (Next.js API routes) for authentication, account management, job orchestration, and artifact delivery
+
+A job-based processing workflow that manages controlled state transitions (queued/processing/completed/failed) and supports repeatable execution
+
+A data persistence layer for user accounts, job metadata, and stored artifacts (prototype: JSON + filesystem; planned: MongoDB with GridFS for file storage)
+
+Cross-cutting security services including password hashing, JWT-based session handling via HTTP-only cookies, input validation, and rate limiting for authentication endpoints
+
+The architecture combines a secure web portal with a structured job orchestration model, enabling a consistent end-to-end workflow from sample submission to output retrieval. It is implemented in a modular manner so that the analysis engine and storage components can be extended or replaced (e.g., integrating a real worker pipeline and migrating artifact storage to MongoDB/GridFS) without disrupting user-facing functionality.
+
+Purpose
+
+The purpose of the PEEK-A-BOO system architecture is to present a high-level, big-picture view of the platform, showing the major components, their relationships, and how they interact during an analysis workflow. This architectural perspective helps stakeholders understand:  
+Where each module exists (web UI, backend API, job processing workflow, storage layer)
+  
+How data flows between the user interface and backend services during registration, login, upload, and job tracking  
+
+How the analysis workflow is initiated, progresses through defined job states, and produces output artifacts  
+
+How user uploads, generated artifacts, and reports are stored and retrieved (with planned MongoDB/GridFS support for file storage)
+
+How the system enforces security throughout processing via authentication, authorization, input validation, and rate limiting
+
+How to parse the PE file so we can get a proper memory image reconstruction, which handles alignment properly.
+
+How to construct the Basic block, further used down the line in the construction of the CFG.
+
+How to lift a binary into LLVM IR and then apply canonical optimization checks on them.
+
+
+
+
+
+Figure 13-High Level Architecture
+Technologies and Services
+
+Component
+Description
+Technology Used
+Security Mechanism
+Frontend (UI)
+Web interface for user registration, login, uploads, job tracking, and downloads
+Next.js (React) + JavaScript
+HTTPS, input validation, authenticated routes
+Backend API
+Application logic and request processing (auth, jobs, downloads, reports)
+Next.js API Routes (Node.js runtime)
+JWT session in HTTP-only cookie, rate limiting (auth), authorization checks
+Analysis / Job Engine
+Job processing workflow and artifact generation (prototype pipeline)
+Node.js services / job workflow logic
+Controlled job state transitions, error handling, access-controlled artifact retrieval
+Database (Planned)
+Persistent storage for users, job metadata, and audit logs
+MongoDB
+Access control (least privilege), encrypted connections (TLS), indexed queries
+File Storage (Planned)
+Storage of uploaded PE samples and generated output artifacts
+MongoDB GridFS
+MIME/extension validation, size limits, restricted access, secure DB credentials
+Local Storage (Current Prototype)
+Temporary persistence for jobs/users and file artifacts
+JSON files + filesystem (uploads/, outputs/)
+Filename sanitization, size limits, authenticated access to APIs
+Authentication Module
+User identity and session management
+Custom JWT (HS256) + PBKDF2 password hashing
+HTTP-only cookies, secure cookie flags in production, timing-safe password verification
+Security Controls
+Abuse prevention and secure handling of requests
+Rate limiting + server-side validation
+Request throttling (429), input sanitization, enforced file constraints
+Deployment
+Containerized packaging and runtime environment
+Docker + Docker Compose
+Isolation via containers, controlled ports/volumes, environment-based secrets
+
+Table 1-Technologies and Services
+Architecture Style / Pattern
+Microservices Architecture (Primary Pattern):
+The PEEK-A-BOO system follows a Microservices Architecture, decomposing the platform into a set of independently deployable, loosely coupled services, each with a well-defined responsibility and communication boundary. The entire system is orchestrated using Docker Compose, with each service running in its own container.
+
+Services:
+
+1. Web Service (peekaboo-web — Next.js, Port 3000)
+
+The Web Service is the user-facing microservice responsible for all client interaction and API gateway logic. It handles user registration and login, binary submission, job tracking, settings management, and artifact downloads. Internally, it applies security controls (PBKDF2 password hashing, JWT-based sessions via HTTP-only cookies, rate limiting on authentication endpoints, and server-side input validation) and communicates with both the MongoDB Service for data persistence and the Analysis Engine Service for job dispatch.
+
+2. Analysis Engine Service (pe-analyzer — Python Flask, Port 3002)
+
+The Analysis Engine is an independent processing microservice dedicated exclusively to binary analysis. It exposes a REST API consumed by the Web Service. Upon receiving a binary (Base64-encoded), it runs the orchestrated multi-stage analysis pipeline (orchestrator/pipeline.py), performs SHA-256 deduplication (orchestrator/dedup.py), executes analysis tools (CAPA, Detect-It-Easy) through staged modules (stages/stage_01_initial/), and returns a structured JSON report. This service has no direct coupling to the frontend and can be scaled, replaced, or upgraded independently.
+
+3. MongoDB Service (peekaboo-mongodb — MongoDB 7, Port 27017)
+
+The data persistence microservice responsible for storing user accounts, job metadata, and system records. GridFS is used within this service for storing uploaded binaries and generated analysis artifacts. It is accessed only by the Web Service, maintaining a clear data-ownership boundary.
+
+Reasons for Using Microservices Architecture:
+
+Independent Deployability: Each service (web, analysis engine, database) is containerized and can be built, deployed, and restarted independently without affecting the others.
+Separation of Concerns: Business domains (user management, binary analysis, data storage) are fully isolated at the process and network level, not just at the code level.
+Independent Scalability: The Analysis Engine, being the most computationally intensive service, can be scaled horizontally without scaling the web or database services.
+Technology Heterogeneity: The Web Service uses Node.js/Next.js while the Analysis Engine uses Python/Flask — each service uses the technology best suited to its domain.
+Fault Isolation: A crash or resource exhaustion in the Analysis Engine does not bring down the Web Service or the database.
+Extensibility: Additional analysis modules or entirely new services (e.g., a notification service, an audit logging service) can be added as new containers without modifying existing services.
+Client–Server Architecture (Supporting Pattern)
+
+PEEK-A-BOO follows a Client–Server Architecture, where:
+
+Client: Web browser running the Next.js/React interface
+
+Server: Web application service (Next.js) providing both UI rendering and backend API endpoints
+
+All authentication, job submission, job queries, report export, and artifact downloads occur through HTTP-based API requests.
+
+Reasons for Using Client–Server:
+
+Centralizes enforcement of authentication, authorization, and validation policies
+
+Provides a unified and secure communication channel for uploads, job tracking, and downloads
+
+Simplifies deployment and monitoring by keeping UI and API in a single web service
+
+Supports secure session handling using HTTP-only cookies
+
+Worker-Based Asynchronous Processing
+
+PEEK-A-BOO also adopts a worker-based asynchronous processing pattern to separate user-facing interactions from long-running binary analysis tasks. The analysis engine runs as an independent service that retrieves queued jobs, processes binaries, stores generated artifacts, and updates job status without blocking the web application.
+
+Reasons for Using Worker-Based Processing:
+
+Prevents long-running analysis tasks from degrading web application responsiveness
+
+Enables parallel and scalable job execution by adding additional worker instances
+
+Improves reliability through controlled job state transitions and retry/failure handling
+
+Provides a clear foundation for integrating advanced analysis modules while preserving UI stability
+
+In this architecture, the Microservices Architecture remains the primary organizational style, while a Client–Server interaction model governs communication between the browser and the Web Service, and a request-driven worker pattern enables the Analysis Engine to execute binary processing asynchronously and independently of the frontend
+Design Models
+The design and architecture of the PEEK-A-BOO system are specified using an Object-Oriented Development (OOD) approach. This methodology provides a clear structure for modelling the system’s core components—user authentication, job orchestration, PE upload handling, LLVM IR lifting/optimization workflow, artifact generation, and reporting—and supports modularity, scalability, and maintainability. The design models defined in this section describe the intended behavior and interactions of major modules and will be used as a baseline for implementation and validation.s
+
+Object Oriented Development Approach
+Class Diagrams:
+
+To establish a clear structure for the codebase, we modeled the system’s static architecture using a UML class diagram. This layout maps out our core classes alongside their internal states, exposed methods, and structural dependencies.
+NextJS and Analyzer:
+
+
+Figure 14-NextJs and Analyzer CD
+PE Analysis Pipeline:
+
+
+Figure 15-PE Analysis Pipeline CD
+PKB-Lifter CLI:
+
+
+Figure 16-PKB
+Activity Diagrams:
+
+Activity diagrams are used to represent the sequential flow of operations within PEEK-A-BOO. They illustrate how the system authenticates users, accepts PE uploads, creates analysis jobs, lifts code into LLVM IR, applies canonical optimization passes to simplify and normalize the IR, generates output artifacts, and enables secure report/download retrieval. This model helps validate the end-to-end workflow and ensures that job state transitions (queued ? processing ? completed/failed) and security checks (authentication/authorization/validation) are consistently enforced throughout processing.processes)
+
+
+Module 1: Binary Intake, Validation, and Pre-Analysis
+
+This activity diagram illustrates the end-to-end workflow for binary intake, validation, and job creation before analysis processing begins.
+
+
+
+Figure 17- Binary intake and validation AD
+
+Module 2: PE Parsing 
+
+
+
+Figure 18-PE parsing AD
+
+Module 3: CFG Construction
+
+
+
+Figure 19-CFG Construction AD
+
+Module 4: LLVM IR Lifting
+
+
+
+Figure 20-LLVM IR Lifting AD
+
+Module 5: Backend Development
+
+
+This activity diagram illustrates the backend request-handling flow, including authentication, validation, core processing, storage operations, and response generation.
+
+
+Figure 21-Backend Development AD
+
+Module 6: Frontend Development
+
+This activity diagram represents the frontend user workflow for authentication, navigation, job submission, job monitoring, and accessing artifacts/reports.
+
+Figure 22-Frontend Development AD
+
+Module 8: LLVM IR Optimizations
+
+
+
+Figure 23-LLVM IR Optimizations AD
+
+
+Main Activity Diagram:
+
+
+Figure 24-Main Activity Diagram
+
+
+Sequence Diagram: Binary Analysis Request
+
+Sequence diagrams in this section model the dynamic behavior of the PEEK-A-BOO system by illustrating the ordered exchange of messages between its core components. These diagrams clarify how the Web UI, Backend API, authentication/session services, job orchestration logic, storage layer, and the analysis engine/worker interact during key workflows. The following sequence diagrams represent the essential processes of PEEK-A-BOO, including user authentication, PE binary upload and validation, analysis job creation, job status tracking, artifact/report generation, and secure download/export of results.
+Module 1: Binary intake, validation and pre analysis
+
+This diagram models the interactions between the PEEK-A-BOO system and internal/external actors (such as the User/Analyst, Backend API, storage layer, and the job management module) during the initial binary submission phase. It illustrates how a PE file is uploaded through the web interface, how the backend authenticates the request, validates the file, stores the uploaded sample, creates a job record, and returns a job identifier for subsequent tracking. The sequence captures the system’s early-stage preparation steps required before PE parsing and LLVM IR optimization processing begins.
+
+Figure 25-Binary intake and validation SD
+
+Module 2: PE Parsing
+
+This diagram shows how PEEK-A-BOO handles binary upload and initial processing. The Backend API authenticates the request, validates the file, and creates an analysis job. The worker retrieves the binary and runs the PE parsing module to reconstruct the memory layout and extract key metadata (entry point, sections). If the memory model is valid, the job proceeds; otherwise, it is marked as failed. This stage ensures only well-formed inputs enter the analysis pipeline. 
+
+
+Figure 26-PE Parsing SD
+
+Module 3: CFG Construction
+
+This diagram models how PEEK-A-BOO builds the Control Flow Graph from the parsed binary. The worker disassembles instructions and groups them into basic blocks while identifying control flow edges. Direct branches are resolved immediately, while indirect branches are tracked as unresolved when necessary. The resulting CFG is validated and stored as an artifact, allowing later stages to operate on a structured representation of program flow.
+
+
+
+Figure 27-CFG Construction SD
+
+Module 4: LLVM IR Lifting
+
+This diagram represents the lifting stage in PEEK-A-BOO using Remill. The worker converts CFG blocks into LLVM IR by invoking Remill’s instruction semantics and maintaining a consistent CPU state model. After lifting, the IR is verified and checked for correct Remill integration (state usage, semantic calls, memory intrinsics). If valid, the IR is stored; otherwise, the job fails. This stage focuses on correct orchestration of Remill rather than manual instruction handling.
+
+
+
+Figure 28-LLVM IR Lifting SD
+
+Module 5: Backend Development
+
+This diagram models the interactions between the Web UI and the Backend API during server-side processing of core system operations. It illustrates how the backend verifies authentication and authorization, validates incoming requests, performs job orchestration and account management actions, accesses persistent storage for users/jobs/artifacts, and returns structured responses to the frontend. The sequence highlights the backend’s responsibility for enforcing security controls (sessions, rate limiting, and input validation) and maintaining consistent system state across job workflows.
+
+
+Figure 29-Backend Development SD
+
+Module 6: Frontend Development
+
+This diagram models the interactions initiated by the user through the PEEK-A-BOO web interface and shows how the frontend communicates with backend endpoints to complete major user workflows. It includes authentication flows (login/registration), navigation to dashboard modules, PE file submission for job creation, periodic job-status polling, and secure retrieval of artifacts and JSON reports. The sequence emphasizes how the frontend provides usability and visibility into processing status while relying on backend services for validation, job state management, and secure data access
+
+Figure 30-Frontend Development SD
+
+Module 8: LLVM IR Optimizations
+
+This diagram shows how PEEK-A-BOO refines the lifted LLVM IR. The worker applies standard LLVM optimization passes to simplify and normalize the IR. The optimized output is verified and compared against the original to ensure no critical structure or behavior is lost. If the checks pass, the optimized IR is stored and the job is completed; otherwise, the job is marked as failed.
+
+
+
+Figure 31-LLVM IR Optimizations SD
+
+State Transition Diagram (For Back-end Event Handling):
+
+Since the PEEK-A-BOO system includes:
+File upload and validation events
+Analysis job creation and queuing events
+Backend/worker processing states for LLVM IR lifting and optimization
+Artifact/report generation events and secure download states
+a state transition diagram is used to model how an analysis job changes state in response to backend events. This diagram defines the valid job lifecycle states (e.g., queued, processing, completed, failed), the events that trigger transitions (e.g., job submitted, worker picks job, processing success/failure, artifact ready), and the constraints that prevent invalid transitions. It ensures that backend behavior remains consistent, traceable, and reliable when handling asynchronous job execution and user requests for results.
+
+Module 1: Job state transition 
+
+
+
+Figure 32- Binary intake and validation STD
+
+Module 2: PE Parsing
+
+
+
+Figure 33- PE Parsing STD
+Module 3: CFG Construction
+
+
+
+Figure 34-CFG construction STD
+
+Module 4: LLVM IR Lifting
+
+
+
+Figure 35-LLVM IR Lifting STD
+Module 5: Backend state transition
+
+
+
+Figure 36-Backend STD
+Module 6: Frontend state transition
+
+
+
+Figure 37-Frontend STD
+Module 8: LLVM IR Optimizations
+
+
+
+Figure 38-LLVM IR Optimizations STD
+The procedural design models presented in this section fully satisfy the SDS template requirements by:
+Decomposing the PEEK-A-BOO system into clear workflows (authentication, binary intake, job orchestration, analysis processing, and artifact/report retrieval)
+Showing how uploaded PE binaries and job metadata flow through the web application, backend services, storage layer, and analysis pipeline
+Mapping SRS functional elements (FRs and backend event requirements) to corresponding design artifacts (activity, sequence, and state diagrams)
+Documenting behavior from top-level system interaction down to module/FE-level process details
+Providing complete diagram references and supporting notations in the Appendix
+These diagrams collectively establish a complete procedural understanding of the system workflow, suitable for both implementation and evaluation.
+
+Data Design
+
+This section describes how the information domain of the PEEK-A-BOO system is transformed into data structures, stored, and organized for processing. The system manages multiple data types including user accounts, uploaded PE binaries, job metadata, processing status, generated artifacts, and exported reports. The data design ensures that job workflows remain traceable, user access is enforced, and artifacts can be securely stored and retrieved throughout the analysis lifecycle.
+
+Main Data Entities
+The PEEK-A-BOO system is built around the following core data entities that capture the essential information required for binary processing and reporting:
+
+Entity
+Description
+Purpose
+User
+User account with authentication credentials and role information
+Authentication and access control
+BinarySample
+Uploaded PE binary file with metadata (filename, size, hash, type)
+Input for analysis/optimization pipeline
+AnalysisJob
+Job record tracking submission, status, timestamps, and references to stored files
+Workflow and status management
+PreAnalysisSummary
+Initial validation and extracted PE metadata (arch, entry point, section count, etc.)
+Early-stage intake decision and analyst visibility
+CFGArtifact
+Control Flow Graph output (if generated) linked to a job
+Structural analysis artifact for inspection
+IRArtifact
+Lifted LLVM IR output linked to a job
+Intermediate representation for analysis and optimization
+OptimizedIRArtifact
+Optimized LLVM IR output linked to a job
+Readability improvement and comparison output
+Report
+Exported job report (JSON; PDF if supported later)
+User deliverable for documentation and sharing
+AuditLog (Planned)
+System activity events (login, upload, job state change, download)
+Security tracking and operational traceability
+
+Table 2-Main Data Entities
+
+Data Storage Strategy
+
+The system employs multiple storage mechanisms optimized for different data types and access patterns. In the current prototype, lightweight persistence is implemented using local JSON files and filesystem storage to support rapid development and demonstration. In the target design, MongoDB is used for persistent metadata storage and GridFS is used for storing uploaded binaries and generated artifacts in a database-backed manner.
+
+Data Type
+Storage Mechanism
+Technology Used
+Rationale
+User accounts and roles
+Document storage
+Current: JSON (users.json) / Planned: MongoDB (users collection)
+Stores user identity and role data; supports authentication and access control.
+Job metadata and status
+Document storage
+Current: JSON (jobs.json) / Planned: MongoDB (jobs collection)
+Tracks job lifecycle (queued/processing/completed/failed), timestamps, and file references.
+Uploaded PE binaries
+File/object storage
+Current: Local filesystem (uploads/) / Planned: MongoDB GridFS
+Supports large binary handling and simplifies retrieval for processing.
+Generated output artifacts
+File/object storage
+Current: Local filesystem (outputs/) / Planned: MongoDB GridFS
+Stores produced artifacts for secure download and reporting.
+Pre-analysis metadata
+Embedded metadata in job record
+Current: Stored with job in JSON / Planned: Stored with job document in MongoDB
+Keeps file summary and extracted fields close to the job for fast UI access.
+CFG / IR / Optimized IR outputs
+Artifact files + metadata links
+Current: Filesystem + job references / Planned: GridFS + MongoDB references
+Supports structured artifact management and future extensibility.
+JSON reports (export)
+Generated document response
+Current: On-demand JSON via API / Planned: MongoDB (optional) + export endpoint
+Enables consistent report downloads without requiring file pre-generation.
+Logs and audit events
+Application logs (with optional persistence)
+Current: Console/log output / Planned: MongoDB collection or log aggregation
+Provides traceability for uploads, downloads, job transitions, and failures.
+Configuration and secrets
+Environment configuration
+.env / runtime environment variables
+Keeps secrets (JWT, DB URI, admin credentials) out of source code and supports deployment portability.
+
+Table 3-Data Storage Strategy
+
+Database Configuration
+
+Database Management System: MongoDB (target design)
+Database Name: peekaboo_production (configurable)
+Character Set: UTF-8 (default for string storage)
+Connection String: Provided via environment variable (e.g., MONGODB_URI)
+File Storage Method: GridFS for uploaded binaries and generated artifacts
+Connection Pooling: MongoDB driver connection pooling (configurable per deployment)
+Backup: Automated daily backups with organization-defined retention (e.g., 30 days)
+
+File Storage Organization
+
+
+Storage Strategy: Database-backed file storage using MongoDB GridFS
+
+Uploaded Samples: Stored in GridFS with logical naming convention samples/{user_id}/{job_id}/{original_filename}
+
+Output Artifacts: Stored in GridFS with logical naming convention artifacts/{user_id}/{job_id}/{artifact_type}/{filename}
+
+Reports: Stored or generated with logical naming reports/{user_id}/{job_id}/{format}_{timestamp}.{ext}
+
+Metadata Linkage: Each AnalysisJob document shall maintain references to related GridFS file IDs (input sample, generated artifacts, and reports)
+
+Access Control: File retrieval shall be restricted to the job owner or an authorized administrator
+
+Encryption in Transit: TLS shall be enabled for all database connections in production environments
+
+Encryption at Rest: Database-level encryption shall be enabled where supported by the hosting environment or organizational policy
+
+Data Dictionary
+
+The following tables provide detailed specifications for the most critical data entities in PEEK-A-BOO.
+User Entity
+
+
+Field Name
+Data Type
+Constraints
+Description
+user_id
+UUID / ObjectId
+PRIMARY KEY
+Unique user identifier
+full_name
+String
+NOT NULL
+User full name
+email
+String
+UNIQUE, NOT NULL
+User email address
+password_hash
+String
+NOT NULL
+PBKDF2 hashed password
+role
+Enum/String
+NOT NULL
+User role (e.g., Admin, Analyst, Researcher)
+created_at
+Timestamp/Date
+NOT NULL
+Account creation timestamp
+last_login
+Timestamp/Date
+NULL
+Last login timestamp
+Table 4-Data Dictionary
+
+Analysis Job Entity:
+
+
+Field Name
+Data Type
+Constraints
+Description
+job_id
+UUID / ObjectId
+PRIMARY KEY
+Unique analysis job identifier
+user_id
+UUID / ObjectId
+FOREIGN KEY (reference)
+User who initiated the job
+file_name
+String
+NOT NULL
+Original uploaded file name
+file_size_bytes
+Number
+NOT NULL
+Size of uploaded file in bytes
+file_type
+Enum/String
+NOT NULL
+File type (e.g., EXE, DLL)
+job_status
+Enum/String
+NOT NULL
+Status: Queued, Processing, Completed, Failed
+input_file_id
+ObjectId
+NOT NULL
+GridFS file ID for uploaded binary
+output_file_id
+ObjectId
+NULL
+GridFS file ID for generated output artifact
+report_file_id
+ObjectId
+NULL
+GridFS file ID for stored report (if persisted)
+start_time
+Timestamp/Date
+NOT NULL
+Job creation/start timestamp
+end_time
+Timestamp/Date
+NULL
+Job completion timestamp
+error_message
+String
+NULL
+Error details if the job fails
+
+Table 5- Analysis Job Entity
+IR Artifact Entity:
+
+
+Field Name
+Data Type
+Constraints
+Description
+artifact_id
+UUID / ObjectId
+PRIMARY KEY
+Unique artifact identifier
+job_id
+UUID / ObjectId
+FOREIGN KEY (reference)
+Associated analysis job identifier
+artifact_type
+Enum/String
+NOT NULL
+Type: PreAnalysisSummary, CFG, LLVM_IR, Optimized_LLVM_IR
+file_id
+ObjectId
+NOT NULL
+GridFS file ID for the stored artifact
+file_name
+String
+NOT NULL
+Artifact filename for export/download
+format
+String
+NOT NULL
+Artifact format (e.g., json, dot, ll, txt)
+size_bytes
+Number
+NOT NULL
+Artifact size in bytes
+created_at
+Timestamp/Date
+NOT NULL
+Artifact creation timestamp
+checksum
+String
+NULL
+Integrity checksum (e.g., SHA-256) if enabled
+version
+String/Number
+NULL
+Artifact/pipeline version tag for traceability
+
+Table 6-IR Artifact Entity
+Report Entity:
+
+
+Field Name
+Data Type
+Constraints
+Description
+report_id
+UUID / ObjectId
+PRIMARY KEY
+Unique report identifier
+job_id
+UUID / ObjectId
+FOREIGN KEY (reference)
+Associated analysis job identifier
+report_format
+Enum/String
+NOT NULL
+Format: JSON, PDF
+file_id
+ObjectId
+NOT NULL
+GridFS file ID for stored report (if persisted)
+generated_at
+Timestamp/Date
+NOT NULL
+Report generation timestamp
+summary
+Object
+NOT NULL
+High-level job summary (status, input metadata, artifact references)
+findings
+Array
+NULL
+Findings list (if applicable to analysis stage)
+created_by
+UUID / ObjectId
+NOT NULL
+User who requested/generated the report
+
+Table 7-Report Entity
+AuditLog Entity:
+
+
+Field Name
+Data Type
+Constraints
+Description
+audit_id
+UUID / ObjectId
+PRIMARY KEY
+Unique audit event identifier
+user_id
+UUID / ObjectId
+FOREIGN KEY (reference), NULL
+User associated with the event (if applicable)
+job_id
+UUID / ObjectId
+FOREIGN KEY (reference), NULL
+Job associated with the event (if applicable)
+event_type
+Enum/String
+NOT NULL
+Event type (e.g., LOGIN, LOGOUT, UPLOAD, JOB_CREATED, STATUS_CHANGED, DOWNLOAD, REPORT_EXPORTED)
+event_time
+Timestamp/Date
+NOT NULL
+Timestamp of the event
+source_ip
+String
+NULL
+Client IP address (if captured)
+details
+Object
+NULL
+Additional structured metadata for the event
+
+Table 8-Audit Log Entity
+Example Transformation
+
+Input (Raw Binary):sample.exe (Portable Executable, PE32+), size: 2.8 MB
+
+Transformation Steps:Binary Intake ? PE Validation (PE32/PE32+) ? Metadata Extraction ? Job Creation (Queued) ? IR Lifting (to LLVM IR) ? LLVM IR Optimizations ? Artifact Generation ? Report Export
+
+Output (Pre-Analysis Summary):{
+  "file_name": "sample.exe",
+  "file_size_bytes": 2936012,
+  "pe_type": "PE32+",
+  "architecture": "x86_64",
+  "sha256": "b1f3...9c2a",
+  "entry_point_rva": "0x00011000",
+  "section_count": 6,
+  "ready_for_parsing": true,
+  "ready_for_optimization": true
+}
+
+Output (LLVM IR Artifact Metadata):
+
+{
+  "artifact_type": "LLVM_IR",
+  "format": "ll",
+  "file_name": "sample_lifted.ll",
+  "checksum_sha256": "8aa4...d91f"
+}
+
+Final Output (Job Record Summary):{
+  "job_id": "9a1c2d44-3c2b-4f8c-9f7d-1b2a33445566",
+  "job_status": "Completed",
+  "input_file": "sample.exe",
+  "outputs": {
+    "optimized_ir": "sample_optimized.ll",
+    "artifact_download_available": true,
+    "report_export_available": true
+  }
+}
+Data Integrity and Security
+
+The system implements multiple layers of data integrity and security controls to protect uploaded PE samples, job metadata, generated artifacts, and user accounts.
+
+Database Constraints
+
+Primary Keys: UUID/ObjectId for all entities to ensure global uniqueness
+References: Document references between entities (e.g., AnalysisJob.user_id, Artifact.job_id, Report.job_id) to preserve linkage integrity
+NOT NULL: Critical fields shall not be null (e.g., email, password_hash, job_status, input_file_id, timestamps)
+UNIQUE: Email addresses shall be unique across all user accounts
+CHECK/Validation Rules: Enumerated values shall be enforced for controlled fields (e.g., job_status ? {Queued, Processing, Completed, Failed}; role ? {admin, user})
+Consistency Rules: Job completion time shall be greater than job start time when both are present (end_time > start_time)
+ Security Measures
+
+Encryption at Rest: Uploaded binaries and generated artifacts stored in GridFS shall be protected using database-level encryption where supported by the hosting environment or organizational policy
+Encryption in Transit: TLS shall be enforced for all client-server communication and database connections in production environments
+Password Hashing: Passwords shall be stored using PBKDF2 hashing with strong iteration count and unique salts per user
+Session Security: JWT sessions shall be stored in HTTP-only cookies with appropriate flags (SameSite and Secure in production)
+Input Validation: All user inputs (profile fields, filenames, request payloads) shall be validated and sanitized to mitigate XSS and injection-style attacks
+Access Control: Role-based access shall be enforced, restricting job data/artifacts to the job owner and authorized administrators
+Audit Logging: Security-relevant events (login, upload, download, job status changes, failures) shall be recorded with timestamp and user/job identifiers
+
+Data Validation
+
+File Upload: Enforce file size limits and validate that uploaded files are supported PE formats (e.g., .exe, .dll)
+
+ Email Format: Email addresses shall be verified using standard format validation rules before account creation or update
+
+Job State Validity: Job state transitions shall follow valid progression and invalid transitions shall be prevented
+File Integrity: SHA-256 checksum verification may be used to validate stored and retrieved artifacts where enabled
+Metadata Integrity: Artifact and report records shall maintain correct references to their corresponding GridFS file IDs and job identifiers
+
+
+
+
+
+
+
+
+
+Chapter 4: Implementation
+This chapter discusses the implementation details of the PEEK-A-BOO project at 100%. The focus of this phase was on building the core full-stack infrastructure required to securely accept, process, and report on Windows PE binaries. This includes the containerized microservice architecture, the secure authentication system, the MongoDB-backed persistence layer, and the Stage 1 static analysis pipeline integrating Mandiant CAPA and Detect It Easy (DIE). The implementation employs cybersecurity techniques including cryptographic password hashing (PBKDF2-SHA256), JWT-based session management via HTTP-only cookies, SHA-256 binary deduplication, and server-side rate limiting for abuse prevention. Source code is not inserted in this chapter; instead, core module functionalities are documented using pseudocode where applicable.
+objectives.
+
+Project Methodology & Algorithms
+This section explains the methodology (step-by-step approach) and the core algorithms that power the system. Students should avoid trivial operations (e.g., login, logout, simple CRUD) and instead focus on the methods and algorithms that:
+Enforce business rules
+Perform optimization or scheduling
+Implement intelligent features such as prediction, classification, or recommendation
+Project Methodology (Step-by-Step Approach)
+The implementation of the PEEK-A-BOO Automated PE Analysis Framework followed the steps below:
+
+Binary Sample Intake & Validation
+
+What: The system accepts Windows Portable Executable (.exe) files uploaded by authenticated users through the web interface.
+
+How: The Next.js frontend captures the file via a controlled upload form. The backend API validates the file, enforces a maximum file size constraint (20 MB), and rejects unsupported or corrupted uploads before any processing begins.
+
+Why: Ensuring only valid PE binaries enter the pipeline prevents wasted computed resources and protects the analysis engine from processing malformed or malicious non-PE inputs.
+
+
+
+Binary Preprocessing & Deduplication
+
+Hash Computation: Upon successful validation, a SHA-256 cryptographic hash is computed over the entire binary content to produce a unique fingerprint.
+
+Duplicate Detection: The computed hash is compared against previously analyzed samples stored in the database. If a match is found, the cached analysis report is returned immediately without re-processing.
+
+File Staging: For new (unseen) binaries, the file is written to a shared Docker volume (uploads/) and a new analysis job record is created in MongoDB with an initial status of "Queued".Mention scaling technique if used (e.g., Min-Max scaling, standardization).
+
+
+Feature Extraction & Selection
+
+What: Key behavioral features and structural metadata are extracted from the PE binary using two industry-standard static analysis tools.
+
+How: The Python orchestration engine invokes Mandiant CAPA to identify suspicious capabilities and map them to the MITRE ATT&CK framework, and Detect It Easy (DIE) to identify compilers, linkers, and packers/protectors used on the binary. Both tools are executed headlessly inside a containerized Linux environment.
+
+Why: These features provide the foundational triage data that analysts need to assess whether a binary is suspicious, packed, or exhibiting known malicious behaviors—without executing it.
+
+
+Analysis Pipeline Orchestration
+
+Architecture: The analysis engine follows a modular, plugin-based pipeline design. Each analysis stage is defined as a Python class inheriting from a common BaseStage abstract class and is registered in a central pipeline.yaml configuration file.
+
+Execution: The orchestrator dynamically imports and runs all enabled stages sequentially. Each stage receives a shared context dictionary containing results from all previously executed stages, enabling inter-stage data sharing.
+
+Why: This plugin architecture was chosen because it allows new analysis modules (e.g., PE Parsing, CFG Construction, LLVM IR Lifting) to be added in future phases without modifying any existing orchestrator code.
+
+Security Techniques Applied
+
+Authentication: A custom JWT-based authentication system was implemented using PBKDF2 with SHA-256 hashing and per-user salts, ensuring passwords are never stored in plaintext.
+
+Session Security: Session tokens are stored in HTTP-only, SameSite-strict cookies to prevent Cross-Site Scripting (XSS) and Cross-Site Request Forgery (CSRF) attacks.
+
+Rate Limiting: Authentication endpoints (login and registration) are rate-limited server-side to mitigate brute-force and credential-stuffing attacks.
+
+Deployment & Monitoring
+
+What: The complete system is deployed as a set of three containerized microservices.
+
+How: Docker Compose orchestrates the peekaboo-web (Next.js), pe-analyzer (Python/Flask), and peekaboo-mongodb (MongoDB 7.0) containers. Shared named volumes enable secure file exchange between services
+
+Why: Containerization guarantees that the analysis environment is isolated, reproducible, and deployable on any host without dependency conflicts—critical for SOC and forensics lab environments where consistency is paramount.
+
+
+Algorithm 
+
+This section documents the major algorithms that power the PEEK-A-BOO system. Trivial operations such as login forms and simple CRUD actions are excluded. The algorithms below represent the core optimization, security, and orchestration logic of the framework.
+
+
+Algorithm Name
+Details
+Binary Deduplication (Optimization)
+Input: UploadedBinaryFile 
+Output: CachedReport or NewJobID 
+Pseudocode: 
+1: procedure BinaryDeduplication(UploadedBinaryFile) 
+2: FileHash ? ComputeSHA256(UploadedBinaryFile) 
+3: CachedResult ? Database.FindByHash(FileHash) 
+4: if CachedResult exists then 
+5: return CachedResult.Report 
+6: end if 
+7: Storage.SaveFile(UploadedBinaryFile) 
+8: NewJob ? Database.CreateJob(FileHash, Status ? "Queued") 
+9: return NewJob.JobID 
+10: end procedure
+Pipeline Orchestration (Scheduling)
+Input: BinaryFilePath, PipelineConfig
+Output: AggregatedAnalysisReport 
+Pseudocode:
+1: procedure PipelineOrchestration(BinaryFilePath, PipelineConfig) 
+2: EnabledStages ? FilterEnabled(PipelineConfig.Stages) 
+3: Context ? EmptyDictionary 
+4: Report ? EmptyDictionary 
+5: for each Stage in EnabledStages do 
+6: Runner ? DynamicImport(Stage.ModulePath) 
+7: StageResult ? Runner.Execute(BinaryFilePath, Context) 
+8: Context[Stage.Name] ? StageResult 
+9: Report[Stage.Name] ? StageResult 
+10: end for 
+11: return Report 
+12: end procedure
+Secure Password Verification (Cybersecurity)
+Input: Email, PlainTextPassword 
+Output: SessionToken or "Authentication Failed" Pseudocode:
+1: procedure SecurePasswordVerification(Email, PlainTextPassword) 
+2: UserRecord ? Database.FindByEmail(Email) 
+3: if UserRecord is null then return "Authentication Failed" 
+4: Salt ? UserRecord.Salt 
+5: StoredHash ? UserRecord.PasswordHash 
+6: DerivedHash ? PBKDF2(PlainTextPassword, Salt, SHA256, 100000) 
+7: if TimingSafeEqual(DerivedHash, StoredHash) then 
+8: Token ? GenerateJWT(UserRecord.ID, UserRecord.Role) 9: SetHTTPOnlyCookie("auth_token", Token)
+Iterative CFG And Target Recovery (Binary Lifting & Control Flow Reconstruction)
+
+1: procedure IterativeCFGAndTargetRecovery(BinaryCode, EntryVA, MaxRounds)
+2:     Module ? LiftInitialTraces(BinaryCode, EntryVA)
+3:    FoldUnconditionalBranchesAndMergeBlocks(Module)
+4:     ResolveJumpTablesAndIndirectDispatches(Module)
+5:     for each BasicBlock BB in Module do
+6:         RemoveStalePredecessorPHIs(BB)
+7:         DuplicatePHIEntriesForMultiEdgeSwitches(BB)
+8:     for Round ? 1 to MaxRounds do
+9:         LateTargets ? ScanConstantIntToPtrCalls(Module, BinaryCode.CodeSections)
+10:        if LateTargets is empty then break
+11:        FreshModule ? LiftTargetsInCleanSemantics(LateTargets)
+12:        LinkModules(Module, FreshModule)
+13:        PatchCallSitesToNativeWrappers(Module, LateTargets)
+14:    return Module
+Remill Intrinsic And State Scrubbing
+1: procedure RemillIntrinsicAndStateScrubbing(LiftedModule)
+2:     StripCompilerUsedLists(LiftedModule, "@llvm.compiler.used", "@__remill_*")
+3:     for each CallInst C in LiftedModule do
+4:         if C is RemillMemoryRead or RemillMemoryWrite then
+5:             ReplaceWithNativeLoadOrStore(C)
+6:         else if C is RemillFlagOrBarrier then
+7:             LowerToArithmeticOrNoOp(C)
+8:     ReplaceMemoryPointerArgWithPoison(LiftedModule)
+9:     PromoteStateFieldsToLocalAllocas(LiftedModule)
+10:    EliminateDeadFlagAndVolatileStateStores(LiftedModule)
+11:    GenerateNativeABIWrappers(LiftedModule)
+12:    DeleteUnusedRemillDeclarations(LiftedModule)
+13:    return LiftedModule
+Segmented LLVM Optimization Pipeline
+1: procedure SegmentedLLVMOptimizationPipeline(Module, BinaryMemoryMap, PipelineOptions)
+2:     AAManager ? BuildDefaultAAPipeline()
+3:     RegisterSegmentsAliasAnalysis(AAManager, BinaryMemoryMap)
+4:     FoldReadOnlyBinaryLoads(Module, BinaryMemoryMap)
+5:     if PipelineOptions.Deobfuscate is true then
+6:         SimplifyMBAExpressionsViaEqSat(Module)
+7:         UnflattenControlFlowDispatchers(Module)
+8:     RunModuleInliner(Module, Threshold = 80)
+9:     for each Function F in Module do
+10:        RunPassSequence(F, [InstCombine, GVN, ADCE, SimplifyCFG])
+11:    RunGlobalDCE(Module)
+12:    VerifyModuleIntegrity(Module)
+13:    return Module
+
+Table 4.1 Implemented Algorithms
+Security Techniques (PEEK-A-BOO)
+
+The PEEK-A-BOO system implements multiple layers of security to protect user data, sessions, and uploaded binary samples.
+
+Authentication (JWT): 
+
+A custom JSON Web Token (JWT) authentication system was implemented. Upon successful login, the server generates a signed HS256 JWT containing the user's ID and role, which is used to verify identity on all subsequent API requests.
+
+Password Encryption (PBKDF2-SHA256): 
+
+User passwords are never stored in plaintext. Each password is hashed using the PBKDF2 key derivation function with SHA-256 as the underlying hash algorithm, a unique randomly generated 16-byte salt per user, and 100,000 iterations. This provides strong resistance against rainbow table attacks and brute-force cracking.
+
+
+Session Security (HTTP-Only Cookies):
+
+JWT tokens are delivered via HTTP-only cookies with the SameSite: strict flag. This prevents client-side JavaScript from accessing the token, effectively mitigating Cross-Site Scripting (XSS) token theft and Cross-Site Request Forgery (CSRF) attacks.
+
+Rate Limiting:
+
+Authentication endpoints (login and registration) are rate-limited on the server side. Requests exceeding the configured threshold within a time window receive a 429 Too Many Requests response, mitigating brute-force and credential-stuffing attacks.
+
+
+Input Validation: 
+
+All user-supplied inputs (file uploads, form fields, API payloads) are validated and sanitized server-side to prevent NoSQL injection and malformed request exploitation
+
+
+External APIs/SDKs
+
+The following table describes the third-party APIs, SDKs, and tools integrated into the PEEK-A-BOO framework during the 100% implementation phase.
+
+
+Name of API/SDK and Version
+Description of API/SDK
+Purpose of Usage
+API Endpoint / Function / Class Used
+Mandiant CAPA (v7.x, Linux CLI)
+Open-source static analysis tool that identifies capabilities in PE files using a rule-based matching engine
+Extracts behavioral capabilities and maps them to the MITRE ATT&CK framework for triage
+stages.stage_01_initial.runner._run_capa()
+Detect It Easy / DIE (v3.x, Linux CLI)
+Binary identification tool that detects compilers, linkers, packers, and protectors
+Identifies the toolchain and any obfuscation/packing applied to the submitted PE binary
+stages.stage_01_initial.runner._run_die()
+MongoDB Node.js Driver (v6.x)
+Official MongoDB driver for Node.js applications
+Connects the Next.js backend API to MongoDB for persistent storage of users and jobs
+lib/db.js ? connectToDatabase()
+jsonwebtoken (v9.x)
+JSON Web Token implementation for Node.js
+Generates and verifies signed JWT session tokens for user authentication
+lib/auth.js ? generateToken(), verifyToken()
+Flask (v3.x)
+Lightweight Python WSGI web framework
+Serves the analysis engine HTTP API that receives binary payloads and returns JSON reports
+orchestrator/main.py ? /analyze, /health
+Gunicorn (v21.x)
+Production-grade Python WSGI HTTP server
+Runs the Flask analysis engine with multiple workers and configurable timeouts
+Container entrypoint: gunicorn orchestrator.main:app
+
+Table 9.2: Details of APIs/SDKs used in the project
+
+User Interface
+Details about user interface with descriptions. Provide the User Interface for each sub-system (such as Mobile App, Web App, Client App, Admin App). Provide description of each User Interface explaining the details.
+When inserting User Interfaces, use appropriate size of the image, for example, for mobile app, 2-4 screens can be placed on a single page.
+
+Following are few examples of User Interfaces:
+Landing Page:
+
+The Landing Page is the first screen users see when visiting the application. It provides a premium overview of the PEEK-A-BOO framework with feature highlights, and presents "Sign In" and "Get Started" call-to-action buttons. If a user is already logged in (detected via session cookie), they are automatically redirected to the Dashboard.
+
+
+
+Figure 4.1: Landing page
+Registration Screen
+
+The Registration screen allows new users to create an account by providing their full name, email address, and password. Client-side validation ensures all fields are filled and passwords match before submission. Server-side errors (e.g., duplicate email) are displayed inline.
+shown.
+
+
+Figure 4.2: Registration Page
+
+Login Screen 
+The Login screen allows registered users to authenticate using their email and password. Upon successful authentication, a JWT session cookie is set and the user is redirected to the Dashboard. Invalid credential errors are shown inline.
+
+
+
+Figure 4.3: Login Screen
+
+Dashboard Overview 
+
+The Dashboard Overview serves as the main hub after authentication. It displays job summary statistics (Total Jobs, Completed, In Queue), quick navigation tiles to common workflows (New Analysis, My Jobs, Help), and a list of the most recent analysis jobs with their current statuses.
+
+
+
+
+Figure 4.4: Dashboard Overview
+
+New Analysis / Upload Console
+
+The Upload Console allows authenticated users to browse and submit Windows PE binaries (.exe) for analysis. The selected filename is displayed before submission. Upon successful upload, the user is redirected to the newly created job's details page.
+
+
+
+Figure 4.5: New Analysis
+My Jobs / Job Queue
+
+The Jobs Queue displays a table of all analysis jobs submitted by the authenticated user. Each row shows the job ID, filename, submission time, and current status (Queued, Processing, Completed, or Failed) with color-coded status badges. The list auto-refreshes via periodic polling.
+
+Figure 4.6 My Jobs
+Job Details & Progress Viewer
+
+The Job Details page provides a detailed view of a specific analysis job. It displays metadata (filename, upload time, status), execution progress, and—for completed jobs—the full analysis results rendered as collapsible JSON sections for CAPA capabilities, DIE detections, and PE header data. A download button allows the user to export the JSON report.
+
+
+
+Figure 4.7: Job Details
+Settings Page
+
+The Settings page provides access to profile and security management options. Users can update their full name and email via the Profile Settings sub-page, and change their password via the Password Settings sub-page
+
+
+
+Figure 4.8: Settings page
+Deployment
+
+The PEEK-A-BOO platform is fully containerized and deployed using Docker and Docker Compose. The following table details the deployment environment:
+
+Component
+Technology & Version
+Configuration
+Containerization
+Docker Engine + Docker Compose v2
+Orchestrates all services via a single docker-compose.yml file
+Web Server
+Next.js 15 on Node.js 20 (Alpine)
+Runs the frontend UI and backend API on port 3000
+Analysis Engine
+Python 3.9 + Flask + Gunicorn on Ubuntu 22.04
+Runs the static analysis pipeline on port 3002 with 2 workers and 600s timeout
+Database
+MongoDB 7.0 (Official Docker Image)
+Stores user accounts, job metadata, and analysis results on port 27017
+Shared Volumes
+Docker Named Volumes (uploads/, outputs/)
+Enables secure binary file exchange between the web and analysis containers
+Environment Config
+.env file
+Stores secrets (JWT_SECRET, MONGODB_URI, ADMIN_EMAIL, ADMIN_PASSWORD) outside of source code
+
+To deploy the entire system, the following single command is executed:
+
+docker compose up --build -d
+
+This builds all three container images, creates the shared volumes, and starts the services.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Chapter 5: Testing and Evaluation
+After completing 100% of the implementation, several testing strategies were applied to verify the correctness, reliability, and stability of the developed system components. The purpose of this testing phase was to ensure that each module works independently, system functionalities match the specified requirements, the current prototype pipeline runs smoothly, and hidden errors are identified before moving to the next phase of implementation.
+This chapter presents the Unit Testing, Functional Testing, Business Rules Testing, and Integration Testing performed on the 100% of the PEEK-A-BOO system.
+Unit Testing
+
+Unit testing was performed to test individual modules and functions separately. Each unit was tested using different input conditions to verify whether the expected output was produced.
+
+
+Unit Test 1: Authentication — validate_credentials()
+
+No.
+Test Case
+Input
+Expected Result
+Actual Result
+1
+Valid Email and Password
+“admin@peekaboo.local”, “Admin@123456”
+Returns authentication token
+Passed
+2
+Invalid Password
+“admin@peekaboo.local”, “hellohello”
+Returns “Invalid Credentials”
+Passed
+3
+Empty Fields
+“”, “”
+Returns “Missing Fields”
+Passed
+4
+Non-existent User
+“unknown@test.com”, “pass”
+Returns “User not found”
+Passed
+
+Table 5.1: Unit Testing 1
+Unit Test 2:
+
+No.
+Test Case
+Input
+Expected Result
+Actual Result
+1
+Valid PE Binary
+TestHelloWorld.exe
+Returns SHA-256 hash string
+Passed
+2
+Duplicate File
+Same TestHelloWorld.exe uploaded twice
+Returns identical hash string
+Passed
+3
+Corrupted Binary
+Partially empty file
+Returns hash of available bytes
+Passed
+
+Table 5.2: Unit Testing 2
+Unit Test 3: Intake Validation — check_pe_format()
+
+No.
+Test Case
+Input
+Expected Result
+Actual Result
+1
+Valid EXE File
+TestHelloWorld.exe
+Returns is_pe: True
+Passed
+2
+Text File
+notes.txt
+Returns is_pe: False
+Passed
+3
+Large Binary File
+50 MB file
+Triggers size limit error
+Passed
+
+Table 5.3: Unit Testing 3
+Unit Test 4: Analysis Engine — run_die_analysis()
+
+No.
+Test Case
+Input
+Expected Result
+Actual Result
+1
+Packed Binary
+UPX packed file
+Detects “UPX” in detections
+Passed
+2
+MSVC Binary
+Standard C++ application
+Detects “Microsoft Visual C++”
+Passed
+3
+Raw Data File
+random.bin
+Returns “No detections”
+Passed
+
+Table 5.4: Unit Testing 4
+Unit Test 5: Analysis Engine — run_capa_analysis()
+
+No.
+Test Case
+Input
+Expected Result
+Actual Result
+1
+Valid PE File
+TestHelloWorld.exe
+Returns JSON with detected capabilities
+Passed
+2
+Simple Application
+TestHelloWorld.exe
+Returns minimal capabilities
+Passed
+3
+Invalid PE File
+image.jpg
+Returns handled error or timeout response
+Passed
+
+Table 5.5: Unit Testing 5
+Unit Test 6: Binary Lifter — loadPE() and repairMalformedPHIs()
+
+Test Case
+Input
+Expected Result
+Actual Result
+1
+Valid PE Binary Loading
+TestHelloWorld.exe
+Extracts image base and identifies executable code sections
+2
+Invalid PE Header
+corrupted_sample.bin
+Rejects file and returns loading error
+3
+Malformed PHI Node Repair
+LLVM block with unlinked predecessor
+Cleans invalid incoming edges and preserves valid IR
+
+Table 5.6: Unit Testing 6 — Lifter Ingestion and IR Repair
+ Functional Testing
+
+Functional testing was performed to verify whether the system features work according to the project requirements. Since the advanced LLVM-based de-obfuscation backend has not been implemented yet, functional testing was focused on the currently developed prototype features.
+The tested functionalities include user authentication, binary file upload, deduplication check, job status polling, and JSON report retrieval.
+
+Functional Test 1: Upload PE Binary and Generate Report
+
+No.
+Test Case
+Input
+Expected Result
+Actual Result
+Result
+1
+Upload valid .exe file
+TestHelloWorld.exe
+Job is created and report is generated
+Generated successfully
+Pass
+2
+Upload duplicate file
+TestHelloWorld.exe
+Existing report is retrieved from cache
+Cached report retrieved
+Pass
+3
+Upload non-PE file
+report.pdf
+System rejects the upload
+Upload rejected
+Pass
+4
+Monitor job progress
+Valid upload
+Status changes from Queued to Completed
+Status updated successfully
+Pass
+
+Table 5.6: Functional Test 1
+
+Functional Test 2: Full Pipeline Output
+
+No.
+Test Case
+Expected Output
+Result
+1
+User login and file upload
+User is redirected to the Job Details page
+Success
+2
+Analysis engine processing
+CAPA and DIE JSON data are stored in the database
+Success
+3
+Result page retrieval
+UI displays collapsible report grids
+Success
+
+Table 5.7: Functional Test 2
+Functional Test 3: Binary Lifting & ABI De-obfuscation
+No.
+Test Case
+Input
+Expected Result
+Actual Result
+1
+Lift valid function VA
+TestHelloWorld.exe --va 0x140001000
+Generates valid LLVM IR file (.ll)
+IR generated successfullyPass
+2
+Batch section scan
+--scan-section .text
+Returns JSON report classifying function sizes and tags
+Classification generatedPass
+3
+ABI Recovery
+Standard execution (default ABI)
+Recovers high-level @sub_..._native signature
+Native wrapper createdPass
+4
+Missing --va parameter
+TestHelloWorld.exe (no address)
+Aborts execution with error message
+Rejected as expectedPass
+
+Table 5.8: Functional Test 3 — LLVM Lifting & De-obfuscation
+Business Rules Testing
+
+Business rules testing was performed to verify whether the system follows the required decision-making logic during file submission, validation, analysis, and report generation.
+Conditions
+
+The following conditions were used for business rules testing:
+
+C1: Is the user authenticated?
+C2: Is the uploaded file a valid PE file?
+C3: Is the file hash unique?
+C4: Do the analysis tools exit with code 0?
+
+Actions
+
+The following actions were defined based on the conditions:
+
+A1: Accept the file and store it in the database.
+A2: Trigger a new analysis worker.
+A3: Retrieve the existing report from cache.
+A4: Mark the job as “Completed”.
+A5: Return an error message to the user interface.
+
+Test Case
+C1
+C2
+C3
+C4
+Expected Action
+Actual Result
+TC1
+Y
+Y
+Y
+Y
+A1, A2, A4
+Pass
+TC2
+N
+-
+-
+-
+A5: Access denied
+Pass
+TC3
+Y
+N
+-
+-
+A5: Invalid file format
+Pass
+TC4
+Y
+Y
+N
+-
+A3: Cache hit
+Pass
+TC5
+Y
+Y
+Y
+N
+A5: Analysis failed
+Pass
+
+Table 5.8: Business Rules Testing
+Integration Testing
+
+Integration testing was performed to verify whether different modules of the system work correctly together. The main integration flow tested was the communication between the Web UI, API, MongoDB database, and Python-based analysis engine.
+
+Integration Test 1: Web UI ? API ? MongoDB ? Python Engine
+
+No.
+Test Case
+Input
+Expected Result
+Actual Result
+Result
+1
+End-to-end submission
+.exe file
+File is stored, job is created in the database, and report is generated
+Success
+Pass
+2
+Real-time polling
+Active job
+Frontend displays updated status from the engine
+Status updated
+Pass
+3
+Database disconnection
+Active session
+Backend handles database timeout gracefully
+Error logged
+Pass
+
+Table 5.9: Integration Testing 1
+
+
+Integration Test 2: Python Orchestrator ? Lifter Engine (pkb-lift)
+
+No.
+Test Case
+Input
+Expected Result
+Actual Result
+Result
+1
+End-to-end lifting pipeline
+Target .exe with valid entry VA
+Orchestrator invokes pkb-lift, streams JSON events, and stores output IR
+Pipeline completed
+Pass
+2
+Structured event logging
+--event-jsonl - flag enabled
+Lifter outputs real-time JSONL telemetry to orchestrator
+Logged successfully
+Pass
+
+Table 5.10: Integration Testing 2 — Orchestrator to Lifter Engine
+
+
+
+
+
+
+
+Chapter 6: Conclusion and Future Work
+
+Conclusion
+This project focused on the design and implementation of PEEK-A-BOO, an automated framework for the de-obfuscation and analysis of Windows Portable Executable binaries. The main objective of the project was to reduce the gap between manual reverse engineering and automated binary analysis by developing a structured system that can identify program capabilities and prepare binaries for deeper semantic de-obfuscation.
+
+During the development process, the system successfully achieved its Phase-1 milestone. This included the completion of the core full-stack infrastructure and the Stage-1 static analysis pipeline. The implemented components include a secure Next.js web portal, a JWT-based authentication system, a MongoDB-backed persistence layer, and a Python-based analysis engine.
+
+The current system integrates industry-standard tools such as Mandiant CAPA for capability mapping and Detect It Easy for packer and compiler identification. It also includes a SHA-256 based deduplication cache, which helps improve server efficiency by avoiding repeated analysis of the same binary files.
+
+Other important areas integrated are the reconstruction of Control Flow Graphs from binary entry points. This allows the system to represent the internal structure and execution flow of a program more clearly. We have also added the main LLVM IR lifting pipeline into the current implementation, this allows us to lift functions into proper LLVM IR. These are completely recompilable and we can run them via a harness.
+
+The project effectively addresses the problem discussed in Chapter 1, where security analysts often face difficulty in triaging obfuscated malware due to fragmented and manual toolchains. By centralizing binary submission, analysis, and report generation, PEEK-A-BOO provides a consistent and repeatable workflow. This helps reduce analyst workload and improves the speed of malware triage.
+
+Some limitations were also identified during development. The current implementation focuses mainly on static analysis, has limited support for non-executable file formats, and does not yet include the fully integrated LLVM-based lifting and de-obfuscation backend. These limitations exist because the current version represents the scoped 100% implementation of the project.
+Overall, the project demonstrates meaningful progress toward the development of an intelligent and automated binary analysis system. It provides a strong foundation for future enhancements and can support malware analysts and reverse engineers by generating structured analysis results and reports for further investigation.
+
+Future Work
+
+Although the current implementation successfully completes the foundational analysis pipeline and web infrastructure, several improvements can be made in the future to increase the depth, accuracy, and practical usefulness of the system.
+End-to-End Analysis Deployment
+
+The future system can be expanded into a complete end-to-end analysis pipeline. This pipeline may include the full process of uploading a binary, lifting it to an intermediate representation, optimizing the code, and generating decompiled output.
+
+Automated risk scoring can also be added based on the number and severity of suspicious capabilities detected in the binary. Notification systems may also be integrated to alert security teams when high-risk samples are processed.
+
+UI/UX Enhancements
+
+The user interface can be improved by adding a side-by-side comparison view for original and de-obfuscated code. This would allow analysts to directly compare the effects of the de-obfuscation process.
+
+Additional graphical views can also be added for Control Flow Graphs and detected code signatures. Batch upload support can also be implemented so that users can analyze multiple samples at the same time.
+
+System Scalability and Optimization
+
+To support large-scale usage, the analysis engine can be moved to a distributed cloud-based architecture using platforms such as AWS or Azure. This would allow the system to process a high volume of binary samples more efficiently.
+
+Parallel processing can also be introduced to allow multiple analysis stages to run at the same time. This would improve system performance and reduce the overall analysis time.
+
+
+External Tool Integrations
+
+Future work can include the development of plugins for popular reverse engineering tools such as IDA Pro, Binary Ninja, and Ghidra. These plugins would allow analysts to export results directly into the PEEK-A-BOO dashboard.
+
+The system can also be integrated with enterprise Security Information and Event Management systems and threat intelligence platforms such as MISP. This would make the tool more useful in real-world cybersecurity environments.
+
+Research-Oriented Extensions
+
+The project can also be extended for research purposes. One possible direction is the use of Graph Neural Networks for automated malware family classification based on reconstructed Control Flow Graphs.
+
+Symbolic execution can also be applied to resolve complex conditional branches in obfuscated code. This would help the system understand hidden execution paths and improve the accuracy of malware analysis.
+
+Summary
+
+In conclusion, PEEK-A-BOO provides a strong foundation for an automated malware de-obfuscation and binary analysis framework. The current version successfully implements the core infrastructure, static analysis pipeline, and the main lifter used to lift the binary into LLVM IR. With further development, the system can become a valuable tool for malware analysts, reverse engineers, and cybersecurity researchers.
+
+
+
+
+
+
+
+
+
+
+
+
+
+Chapter 7: References
+
+Books
+
+Sikorski, M., and Honig, A. Practical Malware Analysis: The Hands-On Guide to Dissecting Malicious Software. San Francisco, CA: No Starch Press, 2012.
+
+Williams, D. The LLVM Compiler Infrastructure. London, UK: O’Reilly Media, 2015
+
+Journal Articles
+
+Lattner, C., and Adve, V. “LLVM: A Compilation Framework for Lifelong Program Analysis and Transformation.” Proceedings of the 2004 International Symposium on Code Generation and Optimization, 2004, pp. 75–86.
+
+Shoshitaishvili, Y., et al. “SoK: The Art of War: Offensive Techniques in Binary Analysis.” IEEE Symposium on Security and Privacy, 2016, pp. 138–157.
+
+Conference Proceedings
+
+Payne, D. B., and Gunhold, H. G. “Digital Forensics and Broadband Binary Analysis.” In Proceedings of the IEEE International Conference on Cybersecurity, 2019, pp. 557–572.
+
+Nagaraja, S. “De-obfuscating Binary Code Through Static Analysis and LLVM Optimization.” In Proceedings of the Annual Computer Security Applications Conference, 2021, pp. 12–25.
+
+Web Sources
+Thalium. “LLVM-Powered Devirtualization.” Available at: https://blog.thalium.re/posts/llvm-powered-devirtualization/Accessed: February 10, 2026.
+
+Microsoft. “PE Format: Portable Executable Specification.” Available at: https://learn.microsoft.com/en-us/windows/win32/debug/pe-formatAccessed: February 18, 2026.
+
+Mandiant. “CAPA: Automatically Identify Malware Capabilities.” Available at: https://github.com/mandiant/capa
+Accessed: March 6, 2026.
+
+Horsicq. “Detect It Easy: Program for Determining Types of Files.” Available at: https://github.com/horsicq/Detect-It-EasyAccessed: March 22, 2026.
+
+Next.js. “Next.js Documentation: The React Framework for the Web.” Available at: https://nextjs.org/docsAccessed: April 9, 2026.
+
+MongoDB. “MongoDB Manual: GridFS and Document Storage.” Available at: https://www.mongodb.com/docs/manual/core/gridfs/Accessed: April 21, 2026.
+Chapter 8: Plagiarism Report
